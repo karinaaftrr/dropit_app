@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,6 +10,8 @@ import '../../services/api_service.dart';
 import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
 import '../auth/login_screen.dart';
+
+enum _ProfilePhotoAction { gallery, camera, remove }
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -74,7 +77,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _showPhotoOptions() async {
     if (user == null) return;
 
-    final source = await showModalBottomSheet<ImageSource>(
+    final action = await showModalBottomSheet<_ProfilePhotoAction>(
       context: context,
       backgroundColor: kCardColor,
       shape: const RoundedRectangleBorder(
@@ -89,20 +92,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ListTile(
                 leading: const Icon(Icons.photo_library_outlined),
                 title: const Text('Pilih dari Galeri'),
-                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+                onTap: () => Navigator.pop(ctx, _ProfilePhotoAction.gallery),
               ),
               ListTile(
                 leading: const Icon(Icons.camera_alt_outlined),
                 title: const Text('Ambil dengan Kamera'),
-                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+                onTap: () => Navigator.pop(ctx, _ProfilePhotoAction.camera),
               ),
+              if (user!.image.isNotEmpty)
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline,
+                    color: kDangerColor,
+                  ),
+                  title: const Text(
+                    'Hapus Foto Profil',
+                    style: TextStyle(color: kDangerColor),
+                  ),
+                  onTap: () => Navigator.pop(ctx, _ProfilePhotoAction.remove),
+                ),
             ],
           ),
         ),
       ),
     );
 
-    if (source == null) return;
+    if (action == null) return;
+    if (action == _ProfilePhotoAction.remove) {
+      await _confirmRemovePhoto();
+      return;
+    }
+
+    final source = action == _ProfilePhotoAction.camera
+        ? ImageSource.camera
+        : ImageSource.gallery;
     await _pickAndUpdatePhoto(source);
   }
 
@@ -116,8 +139,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       if (picked == null || user == null) return;
 
-      setState(() => isUpdatingPhoto = true);
       final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+
+      final confirmed = await _confirmPhotoChange(bytes);
+      if (confirmed != true || !mounted) return;
+
+      setState(() => isUpdatingPhoto = true);
       final mimeType = picked.mimeType ?? 'image/jpeg';
       final dataUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
 
@@ -130,11 +158,100 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Foto profil berhasil diperbarui')),
       );
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Gagal memperbarui foto profil'),
+        SnackBar(
+          content: Text(
+            'Gagal memperbarui foto profil: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+          backgroundColor: kDangerColor,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => isUpdatingPhoto = false);
+    }
+  }
+
+  Future<bool?> _confirmPhotoChange(Uint8List bytes) {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ganti Foto Profil?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.memory(
+                bytes,
+                width: 220,
+                height: 180,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Apakah Anda yakin ingin mengganti foto profil ini?',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ya, Ganti'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmRemovePhoto() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Foto Profil?'),
+        content: const Text(
+          'Apakah Anda yakin ingin menghapus foto profil ini?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Ya, Hapus',
+              style: TextStyle(color: kDangerColor),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || user == null) return;
+
+    setState(() => isUpdatingPhoto = true);
+    try {
+      final updated = await ApiService.removeProfileImage(currentUser: user!);
+      if (!mounted) return;
+      setState(() => user = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Foto profil berhasil dihapus')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal menghapus foto profil: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
           backgroundColor: kDangerColor,
         ),
       );

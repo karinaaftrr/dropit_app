@@ -35,6 +35,8 @@ class ApiService {
   }
 
   static String _overrideKey(int userId) => 'profile_override_$userId';
+  static String _removedProfileImageKey(int userId) =>
+      'profile_image_removed_$userId';
 
   static User _applyOverride(SharedPreferences prefs, User baseUser) {
     final raw = prefs.getString(_overrideKey(baseUser.id));
@@ -57,7 +59,9 @@ class ApiService {
         gender: overrideUser.gender,
         birthDate: overrideUser.birthDate,
         address: overrideUser.address,
-        image: overrideUser.image.isNotEmpty
+        image: prefs.getBool(_removedProfileImageKey(baseUser.id)) == true
+            ? ''
+            : overrideUser.image.isNotEmpty
             ? overrideUser.image
             : baseUser.image,
       );
@@ -206,6 +210,17 @@ class ApiService {
     final updated = currentUser.copyWith(image: imageDataUrl);
     final prefs = await SharedPreferences.getInstance();
     final encoded = jsonEncode(updated.toJson());
+    await prefs.remove(_removedProfileImageKey(updated.id));
+    await prefs.setString(_overrideKey(updated.id), encoded);
+    await prefs.setString('local_user', encoded);
+    return updated;
+  }
+
+  static Future<User> removeProfileImage({required User currentUser}) async {
+    final updated = currentUser.copyWith(image: '');
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(updated.toJson());
+    await prefs.setBool(_removedProfileImageKey(updated.id), true);
     await prefs.setString(_overrideKey(updated.id), encoded);
     await prefs.setString('local_user', encoded);
     return updated;

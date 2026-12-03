@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dropit_app/main.dart';
 import 'package:dropit_app/models/user.dart';
+import 'package:dropit_app/services/api_service.dart';
 import 'package:dropit_app/screens/dashboard/dashboard_screen.dart';
 import 'package:dropit_app/screens/profile/profile_screen.dart';
 import 'package:flutter/material.dart';
@@ -53,6 +54,32 @@ void main() {
     expect(user.age, 28);
     expect(user.role, 'admin');
     expect(user.address, 'Jl. Merdeka 10, Bandung, Jawa Barat, Indonesia');
+  });
+
+  test('Removing profile photo clears the saved local avatar', () async {
+    final sampleUser = User(
+      id: 209,
+      username: 'fafa',
+      email: 'fafa@dropit.id',
+      firstName: 'Fufu',
+      lastName: 'Fafa',
+      image: 'https://example.com/avatar.png',
+    );
+    SharedPreferences.setMockInitialValues({
+      'access_token': 'local_token',
+      'user_id': sampleUser.id,
+      'local_user': jsonEncode(sampleUser.toJson()),
+    });
+
+    final updated = await ApiService.updateProfileImage(
+      currentUser: sampleUser,
+      imageDataUrl: 'data:image/png;base64,dGVzdA==',
+    );
+    final removed = await ApiService.removeProfileImage(currentUser: updated);
+    final loaded = await ApiService.getProfile();
+
+    expect(removed.image, isEmpty);
+    expect(loaded.image, isEmpty);
   });
 
   testWidgets('DashboardScreen displays catalog directly and opens profile', (
