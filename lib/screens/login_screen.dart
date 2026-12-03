@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../config/app_theme.dart';
-import '../services/auth_service.dart';
+import '../main.dart';
+import '../services/api_service.dart';
 import 'product_list_screen.dart';
 import 'register_screen.dart';
 
@@ -12,233 +12,171 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _usernameController = TextEditingController();
-  final _passwordController = TextEditingController();
+  final usernameController = TextEditingController();
+  final passwordController = TextEditingController();
 
-  bool _isLoading = false;
-  bool _obscurePassword = true;
+  bool isLoading = false;
+  bool hidePassword = true;
 
   @override
   void dispose() {
-    _usernameController.dispose();
-    _passwordController.dispose();
+    usernameController.dispose();
+    passwordController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleLogin() async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _login() async {
+    final username = usernameController.text.trim();
+    final password = passwordController.text;
 
-    setState(() => _isLoading = true);
+    if (username.isEmpty || password.isEmpty) {
+      _showMessage('Username dan kata sandi wajib diisi', isError: true);
+      return;
+    }
+
+    setState(() => isLoading = true);
 
     try {
-      await AuthService.login(
-        username: _usernameController.text.trim(),
-        password: _passwordController.text,
-      );
-
+      await ApiService.login(username, password);
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
+      Navigator.pushReplacement(
+        context,
         MaterialPageRoute(builder: (_) => const ProductListScreen()),
       );
     } catch (e) {
       if (!mounted) return;
-      final message = e.toString().replaceFirst('Exception: ', '');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: AppTheme.danger,
-        ),
-      );
+      _showMessage(e.toString().replaceFirst('Exception: ', ''), isError: true);
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
-  Future<void> _openRegister() async {
-    final result = await Navigator.of(context).push<Map<String, String>>(
+  Future<void> _goToRegister() async {
+    final result = await Navigator.push<Map<String, String>>(
+      context,
       MaterialPageRoute(builder: (_) => const RegisterScreen()),
     );
 
-    if (result != null && mounted) {
-      setState(() {
-        _usernameController.text = result['username'] ?? '';
-        _passwordController.text = result['password'] ?? '';
-      });
+    if (result != null) {
+      usernameController.text = result['username'] ?? '';
+      passwordController.text = result['password'] ?? '';
     }
+  }
+
+  void _showMessage(String text, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        backgroundColor: isError ? kDangerColor : kCardColor,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    RichText(
-                      text: TextSpan(
-                        style: Theme.of(context).textTheme.headlineLarge
-                            ?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.textPrimary,
-                              letterSpacing: -0.5,
-                            ),
-                        children: const [
-                          TextSpan(text: 'DropIT'),
-                          TextSpan(
-                            text: '.',
-                            style: TextStyle(color: AppTheme.accent),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 28),
                     Text(
-                      'Masuk',
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
-                          ),
+                      'DropIT',
+                      style: TextStyle(fontSize: 34, fontWeight: FontWeight.bold),
                     ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Silakan masuk menggunakan akun Anda',
+                    Text(
+                      '.',
                       style: TextStyle(
-                        color: AppTheme.textSecondary,
-                        fontSize: 14,
+                        fontSize: 34,
+                        fontWeight: FontWeight.bold,
+                        color: kAccentColor,
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    const Text(
-                      'Username',
-                      style: TextStyle(
-                        color: AppTheme.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _usernameController,
-                      textInputAction: TextInputAction.next,
-                      style: const TextStyle(color: AppTheme.textPrimary),
-                      decoration: const InputDecoration(
-                        hintText: 'Masukkan username',
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().isEmpty) {
-                          return 'Username wajib diisi';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      'Kata Sandi',
-                      style: TextStyle(
-                        color: AppTheme.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      onFieldSubmitted: (_) => _handleLogin(),
-                      style: const TextStyle(color: AppTheme.textPrimary),
-                      decoration: InputDecoration(
-                        hintText: 'Masukkan kata sandi',
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            color: AppTheme.textSecondary,
-                            size: 20,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _obscurePassword = !_obscurePassword;
-                            });
-                          },
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return 'Kata sandi wajib diisi';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 28),
-                    SizedBox(
-                      height: 50,
-                      child: ElevatedButton(
-                        onPressed: _isLoading ? null : _handleLogin,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.accent,
-                          foregroundColor: AppTheme.background,
-                          disabledBackgroundColor: AppTheme.accent.withValues(
-                            alpha: 0.5,
-                          ),
-                        ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: AppTheme.background,
-                                ),
-                              )
-                            : const Text(
-                                'Masuk',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text(
-                          'Belum punya akun? ',
-                          style: TextStyle(
-                            color: AppTheme.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: _isLoading ? null : _openRegister,
-                          child: const Text(
-                            'Buat Akun',
-                            style: TextStyle(
-                              color: AppTheme.accent,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Masuk',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Silakan masuk menggunakan akun Anda',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey),
+                ),
+                const SizedBox(height: 28),
+                const Text('Username'),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: usernameController,
+                  decoration: const InputDecoration(
+                    hintText: 'Masukkan username',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text('Kata Sandi'),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: passwordController,
+                  obscureText: hidePassword,
+                  decoration: InputDecoration(
+                    hintText: 'Masukkan kata sandi',
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        hidePassword ? Icons.visibility_off : Icons.visibility,
+                      ),
+                      onPressed: () {
+                        setState(() => hidePassword = !hidePassword);
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: isLoading ? null : _login,
+                  child: isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: kBgColor,
+                          ),
+                        )
+                      : const Text(
+                          'Masuk',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text(
+                      'Belum punya akun? ',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                    GestureDetector(
+                      onTap: isLoading ? null : _goToRegister,
+                      child: const Text(
+                        'Buat Akun',
+                        style: TextStyle(
+                          color: kAccentColor,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

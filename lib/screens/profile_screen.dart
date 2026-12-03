@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../config/app_theme.dart';
-import '../models/user_profile.dart';
-import '../services/auth_service.dart';
+import '../main.dart';
+import '../models/user.dart';
+import '../services/api_service.dart';
 import 'login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -12,77 +12,64 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  UserProfile? _user;
-  bool _isLoading = true;
-  String? _errorMessage;
+  User? user;
+  bool isLoading = true;
+  String? errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _fetchProfile();
+    _loadProfile();
   }
 
-  Future<void> _fetchProfile() async {
+  Future<void> _loadProfile() async {
     setState(() {
-      _isLoading = true;
-      _errorMessage = null;
+      isLoading = true;
+      errorMessage = null;
     });
 
     try {
-      final profile = await AuthService.getCurrentUser();
+      final result = await ApiService.getProfile();
       if (!mounted) return;
       setState(() {
-        _user = profile;
-        _isLoading = false;
+        user = result;
+        isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
-      final message = e.toString().replaceFirst('Exception: ', '');
       setState(() {
-        _errorMessage = message;
-        _isLoading = false;
+        errorMessage = e.toString().replaceFirst('Exception: ', '');
+        isLoading = false;
       });
     }
   }
 
-  Future<void> _handleLogout() async {
-    final confirmed = await showDialog<bool>(
+  Future<void> _logout() async {
+    final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text(
-          'Keluar Akun',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        content: const Text(
-          'Apakah Anda yakin ingin keluar dari sesi ini?',
-          style: TextStyle(color: AppTheme.textSecondary),
-        ),
+        title: const Text('Keluar Akun'),
+        content: const Text('Yakin ingin keluar dari sesi ini?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(
-              'Batal',
-              style: TextStyle(color: AppTheme.textSecondary),
-            ),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.danger,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Keluar'),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Keluar', style: TextStyle(color: kDangerColor)),
           ),
         ],
       ),
     );
 
-    if (confirmed != true) return;
+    if (confirm != true) return;
 
-    await AuthService.logout();
+    await ApiService.logout();
     if (!mounted) return;
 
-    Navigator.of(context).pushAndRemoveUntil(
+    Navigator.pushAndRemoveUntil(
+      context,
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
     );
@@ -91,144 +78,88 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: const Text('Profil'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 18),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppTheme.accent),
-            )
-          : _errorMessage != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _errorMessage!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppTheme.textSecondary),
-                    ),
-                    const SizedBox(height: 16),
-                    OutlinedButton(
-                      onPressed: _fetchProfile,
-                      child: const Text('Muat Ulang'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextButton(
-                      onPressed: _handleLogout,
-                      child: const Text(
-                        'Keluar',
-                        style: TextStyle(color: AppTheme.danger),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : _buildContent(),
+      appBar: AppBar(title: const Text('Profil')),
+      body: _buildBody(),
     );
   }
 
-  Widget _buildContent() {
-    final user = _user!;
+  Widget _buildBody() {
+    if (isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: kAccentColor),
+      );
+    }
 
-    return SingleChildScrollView(
+    if (errorMessage != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(errorMessage!, style: const TextStyle(color: Colors.grey)),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: _loadProfile,
+              child: const Text('Muat Ulang'),
+            ),
+            TextButton(
+              onPressed: _logout,
+              child: const Text(
+                'Keluar',
+                style: TextStyle(color: kDangerColor),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppTheme.accent, width: 1.8),
-            ),
-            child: CircleAvatar(
-              radius: 46,
-              backgroundColor: AppTheme.surface,
-              backgroundImage: user.image.isNotEmpty
-                  ? NetworkImage(user.image)
-                  : null,
-              child: user.image.isEmpty
-                  ? const Icon(
-                      Icons.person_outline,
-                      size: 42,
-                      color: AppTheme.textPrimary,
-                    )
-                  : null,
-            ),
+          CircleAvatar(
+            radius: 45,
+            backgroundColor: kCardColor,
+            backgroundImage: user!.image.isNotEmpty
+                ? NetworkImage(user!.image)
+                : null,
+            child: user!.image.isEmpty
+                ? const Icon(Icons.person, size: 42)
+                : null,
           ),
           const SizedBox(height: 16),
           Text(
-            user.fullName,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppTheme.textPrimary,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            ),
+            user!.fullName,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 4),
-          Text(
-            '@${user.username}',
-            style: const TextStyle(
-              color: AppTheme.accent,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            user.email,
-            style: const TextStyle(
-              color: AppTheme.textSecondary,
-              fontSize: 13.5,
-            ),
-          ),
-          const SizedBox(height: 28),
+          Text('@${user!.username}', style: const TextStyle(color: kAccentColor)),
+          const SizedBox(height: 24),
           Container(
-            width: double.infinity,
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppTheme.surface,
+              color: kCardColor,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppTheme.border),
             ),
             child: Column(
               children: [
-                _buildInfoRow('Username', '@${user.username}'),
-                const Divider(height: 24, color: AppTheme.border),
-                _buildInfoRow('Email', user.email),
-                const Divider(height: 24, color: AppTheme.border),
-                _buildInfoRow('Telepon', user.phone),
+                _infoRow('Username', '@${user!.username}'),
+                const Divider(),
+                _infoRow('Email', user!.email),
+                const Divider(),
+                _infoRow('Telepon', user!.phone),
               ],
             ),
           ),
-          const SizedBox(height: 32),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton(
-              onPressed: _handleLogout,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.danger,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text(
-                'Keluar',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+          const Spacer(),
+          ElevatedButton(
+            onPressed: _logout,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: kDangerColor,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text(
+              'Keluar',
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -236,29 +167,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildInfoRow(String label, String value) {
+  Widget _infoRow(String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppTheme.textSecondary,
-            fontSize: 13.5,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value.isEmpty ? '-' : value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: AppTheme.textPrimary,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
+        Text(label, style: const TextStyle(color: Colors.grey)),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
       ],
     );
   }
