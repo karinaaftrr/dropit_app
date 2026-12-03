@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
-import '../main.dart';
-import '../services/api_service.dart';
-import 'dashboard_screen.dart';
-import 'register_screen.dart';
+import '../../main.dart';
+import '../../services/api_service.dart';
 
-class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+class RegisterScreen extends StatefulWidget {
+  const RegisterScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  State<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _RegisterScreenState extends State<RegisterScreen> {
+  final fullNameController = TextEditingController();
   final usernameController = TextEditingController();
   final passwordController = TextEditingController();
 
@@ -20,56 +19,47 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    fullNameController.dispose();
     usernameController.dispose();
     passwordController.dispose();
     super.dispose();
   }
 
-  Future<void> _login() async {
+  Future<void> _register() async {
+    final fullName = fullNameController.text.trim();
     final username = usernameController.text.trim();
     final password = passwordController.text;
 
-    if (username.isEmpty || password.isEmpty) {
-      _showMessage('Username dan kata sandi wajib diisi', isError: true);
+    if (fullName.isEmpty || username.isEmpty || password.length < 4) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Isi semua data (kata sandi minimal 4 karakter)'),
+          backgroundColor: kDangerColor,
+        ),
+      );
       return;
     }
 
     setState(() => isLoading = true);
 
     try {
-      final user = await ApiService.login(username, password);
+      await ApiService.register(fullName, username, password);
       if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => DashboardScreen(initialUser: user)),
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Akun berhasil dibuat. Silakan masuk.')),
       );
+      Navigator.pop(context, {'username': username, 'password': password});
     } catch (e) {
       if (!mounted) return;
-      _showMessage(e.toString().replaceFirst('Exception: ', ''), isError: true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: kDangerColor,
+        ),
+      );
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
-  }
-
-  Future<void> _goToRegister() async {
-    final result = await Navigator.push<Map<String, String>>(
-      context,
-      MaterialPageRoute(builder: (_) => const RegisterScreen()),
-    );
-
-    if (result != null) {
-      usernameController.text = result['username'] ?? '';
-      passwordController.text = result['password'] ?? '';
-    }
-  }
-
-  void _showMessage(String text, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text),
-        backgroundColor: isError ? kDangerColor : kCardColor,
-      ),
-    );
   }
 
   @override
@@ -102,17 +92,26 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Masuk',
+                  'Buat Akun',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Silakan masuk menggunakan akun Anda',
+                  'Lengkapi data berikut untuk mendaftar',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.grey),
                 ),
                 const SizedBox(height: 28),
+                const Text('Nama Lengkap'),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: fullNameController,
+                  decoration: const InputDecoration(
+                    hintText: 'Masukkan nama lengkap',
+                  ),
+                ),
+                const SizedBox(height: 16),
                 const Text('Username'),
                 const SizedBox(height: 8),
                 TextField(
@@ -141,7 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton(
-                  onPressed: isLoading ? null : _login,
+                  onPressed: isLoading ? null : _register,
                   child: isLoading
                       ? const SizedBox(
                           width: 20,
@@ -152,7 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         )
                       : const Text(
-                          'Masuk',
+                          'Daftar',
                           style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                 ),
@@ -161,13 +160,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const Text(
-                      'Belum punya akun? ',
+                      'Sudah punya akun? ',
                       style: TextStyle(color: Colors.grey),
                     ),
                     GestureDetector(
-                      onTap: isLoading ? null : _goToRegister,
+                      onTap: isLoading ? null : () => Navigator.pop(context),
                       child: const Text(
-                        'Buat Akun',
+                        'Masuk',
                         style: TextStyle(
                           color: kAccentColor,
                           fontWeight: FontWeight.bold,

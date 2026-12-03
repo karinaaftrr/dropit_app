@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'screens/splash_screen.dart';
+import 'screens/auth/splash_screen.dart';
 
 const kBgColor = Color(0xFF0D0F14);
 const kCardColor = Color(0xFF171A23);

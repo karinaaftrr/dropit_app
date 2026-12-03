@@ -1,10 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import '../main.dart';
-import '../models/user.dart';
-import '../services/api_service.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../main.dart';
+import '../../models/user.dart';
+import '../../services/api_service.dart';
 import 'change_password_screen.dart';
 import 'edit_profile_screen.dart';
-import 'login_screen.dart';
+import '../auth/login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -17,6 +21,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   User? user;
   bool isLoading = true;
   String? errorMessage;
+  bool isUpdatingPhoto = false;
+  final ImagePicker _imagePicker = ImagePicker();
 
   @override
   void initState() {
@@ -63,6 +69,92 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context,
       MaterialPageRoute(builder: (_) => ChangePasswordScreen(user: user!)),
     );
+  }
+
+  Future<void> _showPhotoOptions() async {
+    if (user == null) return;
+
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: kCardColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Pilih dari Galeri'),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined),
+                title: const Text('Ambil dengan Kamera'),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (source == null) return;
+    await _pickAndUpdatePhoto(source);
+  }
+
+  Future<void> _pickAndUpdatePhoto(ImageSource source) async {
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 70,
+        maxWidth: 800,
+        maxHeight: 800,
+      );
+      if (picked == null || user == null) return;
+
+      setState(() => isUpdatingPhoto = true);
+      final bytes = await picked.readAsBytes();
+      final mimeType = picked.mimeType ?? 'image/jpeg';
+      final dataUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
+
+      final updated = await ApiService.updateProfileImage(
+        currentUser: user!,
+        imageDataUrl: dataUrl,
+      );
+      if (!mounted) return;
+      setState(() => user = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Foto profil berhasil diperbarui')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memperbarui foto profil'),
+          backgroundColor: kDangerColor,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => isUpdatingPhoto = false);
+    }
+  }
+
+  ImageProvider<Object>? _avatarImage(String image) {
+    if (image.isEmpty) return null;
+    if (image.startsWith('data:image')) {
+      final commaIndex = image.indexOf(',');
+      if (commaIndex == -1) return null;
+      try {
+        return MemoryImage(base64Decode(image.substring(commaIndex + 1)));
+      } catch (_) {
+        return null;
+      }
+    }
+    return NetworkImage(image);
   }
 
   Future<void> _logout() async {
@@ -171,15 +263,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Center(
             child: Column(
               children: [
-                CircleAvatar(
-                  radius: 46,
-                  backgroundColor: kCardColor,
-                  backgroundImage: activeUser.image.isNotEmpty
-                      ? NetworkImage(activeUser.image)
-                      : null,
-                  child: activeUser.image.isEmpty
-                      ? const Icon(Icons.person, size: 42)
-                      : null,
+                Stack(
+                  children: [
+                    CircleAvatar(
+                      radius: 46,
+                      backgroundColor: kCardColor,
+                      backgroundImage: _avatarImage(activeUser.image),
+                      child: activeUser.image.isEmpty
+                          ? const Icon(Icons.person, size: 42)
+                          : null,
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Material(
+                        color: kAccentColor,
+                        shape: const CircleBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: isUpdatingPhoto ? null : _showPhotoOptions,
+                          child: SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: isUpdatingPhoto
+                                ? const Padding(
+                                    padding: EdgeInsets.all(9),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: kBgColor,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.camera_alt_outlined,
+                                    size: 18,
+                                    color: kBgColor,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 14),
                 Text(
@@ -306,10 +429,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _sectionCard({
-    required String title,
-    required List<Widget> children,
-  }) {
+  Widget _sectionCard({required String title, required List<Widget> children}) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(

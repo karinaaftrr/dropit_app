@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
-import '../main.dart';
-import '../models/product.dart';
-import '../services/api_service.dart';
-import 'order_history_screen.dart';
+
+import '../../main.dart';
+import '../../models/product.dart';
+import '../../services/api_service.dart';
+import '../orders/order_history_screen.dart';
 import 'product_detail_screen.dart';
-import 'profile_screen.dart';
+import '../profile/profile_screen.dart';
 
 class ProductListScreen extends StatefulWidget {
-  const ProductListScreen({super.key});
+  final bool embedded;
+
+  const ProductListScreen({super.key, this.embedded = false});
 
   @override
   State<ProductListScreen> createState() => _ProductListScreenState();
@@ -76,6 +79,66 @@ class _ProductListScreenState extends State<ProductListScreen> {
   Widget build(BuildContext context) {
     final displayed = _getFilteredProducts();
 
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextField(
+            controller: searchController,
+            onSubmitted: (_) => _loadProducts(),
+            decoration: InputDecoration(
+              hintText: 'Cari produk...',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                icon: const Icon(Icons.clear),
+                onPressed: () {
+                  searchController.clear();
+                  _loadProducts();
+                },
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 36,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: categories.entries.map((entry) {
+              final active = selectedCategory == entry.key;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(entry.value),
+                  selected: active,
+                  selectedColor: kAccentColor,
+                  labelStyle: TextStyle(
+                    color: active ? kBgColor : Colors.white70,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  onSelected: (_) {
+                    setState(() => selectedCategory = entry.key);
+                  },
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text(
+            'Katalog Produk (${displayed.length})',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+        ),
+        Expanded(child: _buildList(displayed)),
+      ],
+    );
+
+    if (widget.embedded) return content;
+
     return Scaffold(
       appBar: AppBar(
         title: const Row(
@@ -113,63 +176,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
           ),
         ],
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              controller: searchController,
-              onSubmitted: (_) => _loadProducts(),
-              decoration: InputDecoration(
-                hintText: 'Cari produk...',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    searchController.clear();
-                    _loadProducts();
-                  },
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: categories.entries.map((entry) {
-                final active = selectedCategory == entry.key;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(entry.value),
-                    selected: active,
-                    selectedColor: kAccentColor,
-                    labelStyle: TextStyle(
-                      color: active ? kBgColor : Colors.white70,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    onSelected: (_) {
-                      setState(() => selectedCategory = entry.key);
-                    },
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text(
-              'Katalog Produk (${displayed.length})',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          ),
-          Expanded(child: _buildList(displayed)),
-        ],
-      ),
+      body: content,
     );
   }
 
