@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../main.dart';
-import '../models/user.dart';
-import '../services/api_service.dart';
+import '../../main.dart';
+import '../../models/user.dart';
+import '../../services/api_service.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final User user;

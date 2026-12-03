@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/order.dart';
 import '../models/product.dart';
 import '../models/user.dart';
@@ -91,7 +93,10 @@ class ApiService {
     if (response.statusCode == 200) {
       final baseUser = User.fromJson(data);
       final user = _applyOverride(prefs, baseUser);
-      await prefs.setString('access_token', (data['accessToken'] ?? '').toString());
+      await prefs.setString(
+        'access_token',
+        (data['accessToken'] ?? '').toString(),
+      );
       await prefs.setInt('user_id', user.id);
       await prefs.setString('session_password', password);
       return user;
@@ -194,6 +199,18 @@ class ApiService {
     return fallback;
   }
 
+  static Future<User> updateProfileImage({
+    required User currentUser,
+    required String imageDataUrl,
+  }) async {
+    final updated = currentUser.copyWith(image: imageDataUrl);
+    final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(updated.toJson());
+    await prefs.setString(_overrideKey(updated.id), encoded);
+    await prefs.setString('local_user', encoded);
+    return updated;
+  }
+
   /// Memperbarui data profil pengguna melalui PUT /users/{id} dan menyinkronkan cache lokal.
   static Future<User> updateProfile({
     required User currentUser,
@@ -226,7 +243,8 @@ class ApiService {
       body: jsonEncode(payload),
     );
 
-    final isLocalFallback = token == 'local_token' && response.statusCode == 404;
+    final isLocalFallback =
+        token == 'local_token' && response.statusCode == 404;
 
     if (response.statusCode == 200 || isLocalFallback) {
       User updated;
@@ -304,7 +322,8 @@ class ApiService {
       body: jsonEncode({'password': newPassword}),
     );
 
-    final isLocalFallback = token == 'local_token' && response.statusCode == 404;
+    final isLocalFallback =
+        token == 'local_token' && response.statusCode == 404;
 
     if (response.statusCode == 200 || isLocalFallback) {
       await prefs.setString('session_password', newPassword);
@@ -313,7 +332,9 @@ class ApiService {
       return;
     }
 
-    throw Exception(_extractErrorMessage(response, 'Gagal mengubah kata sandi'));
+    throw Exception(
+      _extractErrorMessage(response, 'Gagal mengubah kata sandi'),
+    );
   }
 
   static Future<List<Product>> getProducts({String search = ''}) async {
@@ -321,10 +342,7 @@ class ApiService {
         ? '$baseUrl/products/search?q=$search'
         : '$baseUrl/products?limit=30';
 
-    final response = await http.get(
-      Uri.parse(url),
-      headers: await _headers(),
-    );
+    final response = await http.get(Uri.parse(url), headers: await _headers());
 
     if (response.statusCode != 200) {
       throw Exception('Gagal memuat produk');

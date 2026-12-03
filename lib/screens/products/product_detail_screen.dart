@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import '../main.dart';
-import '../models/product.dart';
-import '../services/api_service.dart';
-import 'order_history_screen.dart';
+import '../../main.dart';
+import '../../models/product.dart';
+import '../../services/api_service.dart';
+import '../orders/order_history_screen.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   final Product product;

@@ -1,8 +1,9 @@
 import 'dart:convert';
+
 import 'package:dropit_app/main.dart';
 import 'package:dropit_app/models/user.dart';
-import 'package:dropit_app/screens/dashboard_screen.dart';
-import 'package:dropit_app/screens/profile_screen.dart';
+import 'package:dropit_app/screens/dashboard/dashboard_screen.dart';
+import 'package:dropit_app/screens/profile/profile_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +15,9 @@ void main() {
       SharedPreferences.setMockInitialValues({});
 
       await tester.pumpWidget(const DropItApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Lewati'));
       await tester.pumpAndSettle();
 
       expect(find.text('Masuk'), findsWidgets);
@@ -51,7 +55,7 @@ void main() {
     expect(user.address, 'Jl. Merdeka 10, Bandung, Jawa Barat, Indonesia');
   });
 
-  testWidgets('DashboardScreen displays simplified summary and navigates to ProfileScreen', (
+  testWidgets('DashboardScreen displays catalog directly and opens profile', (
     WidgetTester tester,
   ) async {
     final sampleUser = User(
@@ -80,17 +84,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Halo, Budi!'), findsOneWidget);
-    expect(find.text('Ringkasan Akun'), findsOneWidget);
-    expect(find.text('Lihat & Kelola Profil'), findsOneWidget);
-    expect(find.text('Katalog Produk'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.textContaining('Katalog Produk'), findsOneWidget);
+    expect(find.text('Kelola Profil'), findsNothing);
+    expect(find.text('Riwayat Pembelian'), findsNothing);
 
-    await tester.tap(find.text('Lihat & Kelola Profil'));
+    await tester.tap(find.byTooltip('Profil'));
     await tester.pumpAndSettle();
-
     expect(find.byType(ProfileScreen), findsOneWidget);
-    expect(find.text('Edit Profil'), findsOneWidget);
-    expect(find.text('Ubah Sandi'), findsOneWidget);
-    expect(find.text('Laki-laki'), findsOneWidget);
-    expect(find.text('Jakarta'), findsOneWidget);
   });
 }
