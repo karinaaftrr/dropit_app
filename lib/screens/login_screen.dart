@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../main.dart';
 import '../services/api_service.dart';
-import 'product_list_screen.dart';
+import 'dashboard_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -37,11 +37,11 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => isLoading = true);
 
     try {
-      await ApiService.login(username, password);
+      final user = await ApiService.login(username, password);
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const ProductListScreen()),
+        MaterialPageRoute(builder: (_) => DashboardScreen(initialUser: user)),
       );
     } catch (e) {
       if (!mounted) return;

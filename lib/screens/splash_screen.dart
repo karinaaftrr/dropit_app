@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../main.dart';
 import '../services/api_service.dart';
+import 'dashboard_screen.dart';
 import 'login_screen.dart';
-import 'product_list_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -27,8 +27,8 @@ class _SplashScreenState extends State<SplashScreen> {
     }
 
     try {
-      await ApiService.getProfile();
-      _goTo(const ProductListScreen());
+      final user = await ApiService.getProfile();
+      _goTo(DashboardScreen(initialUser: user));
     } catch (_) {
       await ApiService.logout();
       _goTo(const LoginScreen());

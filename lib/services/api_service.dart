@@ -18,7 +18,7 @@ class ApiService {
     return {
       'Content-Type': 'application/json',
       'x-api-key': apiKey,
-      if (token != null) 'Authorization': 'Bearer $token',
+      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
     };
   }
 
@@ -32,14 +32,48 @@ class ApiService {
     return prefs.getInt('user_id') ?? 1;
   }
 
+  static String _overrideKey(int userId) => 'profile_override_$userId';
+
+  static User _applyOverride(SharedPreferences prefs, User baseUser) {
+    final raw = prefs.getString(_overrideKey(baseUser.id));
+    if (raw == null || raw.isEmpty) return baseUser;
+    try {
+      final overrideMap = jsonDecode(raw) as Map<String, dynamic>;
+      final overrideUser = User.fromJson(overrideMap);
+      return baseUser.copyWith(
+        firstName: overrideUser.firstName.isNotEmpty
+            ? overrideUser.firstName
+            : baseUser.firstName,
+        lastName: overrideUser.lastName,
+        username: overrideUser.username.isNotEmpty
+            ? overrideUser.username
+            : baseUser.username,
+        email: overrideUser.email.isNotEmpty
+            ? overrideUser.email
+            : baseUser.email,
+        phone: overrideUser.phone,
+        gender: overrideUser.gender,
+        birthDate: overrideUser.birthDate,
+        address: overrideUser.address,
+        image: overrideUser.image.isNotEmpty
+            ? overrideUser.image
+            : baseUser.image,
+      );
+    } catch (_) {
+      return baseUser;
+    }
+  }
+
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('access_token');
     await prefs.remove('user_id');
+    await prefs.remove('session_password');
     orders.clear();
     _ordersLoaded = false;
   }
 
+  /// Autentikasi pengguna melalui POST /auth/login (dengan fallback akun lokal hasil register/edit).
   static Future<User> login(String username, String password) async {
     final response = await http.post(
       Uri.parse('$baseUrl/auth/login'),
@@ -51,24 +85,27 @@ class ApiService {
       }),
     );
 
-    final data = jsonDecode(response.body);
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
     final prefs = await SharedPreferences.getInstance();
 
     if (response.statusCode == 200) {
-      final user = User.fromJson(data);
-      await prefs.setString('access_token', data['accessToken'] ?? '');
+      final baseUser = User.fromJson(data);
+      final user = _applyOverride(prefs, baseUser);
+      await prefs.setString('access_token', (data['accessToken'] ?? '').toString());
       await prefs.setInt('user_id', user.id);
+      await prefs.setString('session_password', password);
       return user;
     }
 
     final savedUser = prefs.getString('local_user');
     final savedPass = prefs.getString('local_password');
     if (savedUser != null && savedPass == password) {
-      final userMap = jsonDecode(savedUser);
+      final userMap = jsonDecode(savedUser) as Map<String, dynamic>;
       if (userMap['username'] == username) {
-        final user = User.fromJson(userMap);
+        final user = _applyOverride(prefs, User.fromJson(userMap));
         await prefs.setString('access_token', 'local_token');
         await prefs.setInt('user_id', user.id);
+        await prefs.setString('session_password', password);
         return user;
       }
     }
@@ -76,12 +113,13 @@ class ApiService {
     throw Exception(data['message'] ?? 'Login gagal');
   }
 
+  /// Registrasi pengguna baru melalui POST /users/add dan menyimpan kredensial lokal.
   static Future<void> register(
     String fullName,
     String username,
     String password,
   ) async {
-    final parts = fullName.split(' ');
+    final parts = fullName.trim().split(RegExp(r'\s+'));
     final firstName = parts.first;
     final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
 
@@ -108,19 +146,24 @@ class ApiService {
     await prefs.setString('local_password', password);
   }
 
+  /// Mengambil data profil pengguna aktif melalui GET /auth/me (atau cache lokal).
   static Future<User> getProfile() async {
     final token = await getToken();
-    if (token == null) throw Exception('Belum login');
+    if (token == null || token.isEmpty) throw Exception('Belum login');
 
     final prefs = await SharedPreferences.getInstance();
 
     if (token == 'local_token') {
       final savedUser = prefs.getString('local_user');
       if (savedUser != null) {
-        final user = User.fromJson(jsonDecode(savedUser));
+        final user = _applyOverride(
+          prefs,
+          User.fromJson(jsonDecode(savedUser) as Map<String, dynamic>),
+        );
         await prefs.setInt('user_id', user.id);
         return user;
       }
+      throw Exception('Data profil lokal tidak ditemukan');
     }
 
     final response = await http.get(
@@ -129,13 +172,148 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      final user = User.fromJson(jsonDecode(response.body));
+      final baseUser = User.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+      final user = _applyOverride(prefs, baseUser);
       await prefs.setInt('user_id', user.id);
       return user;
     }
 
     await logout();
     throw Exception('Sesi berakhir, silakan login ulang');
+  }
+
+  static String _extractErrorMessage(http.Response response, String fallback) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic> && decoded['message'] != null) {
+        return decoded['message'].toString();
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
+  /// Memperbarui data profil pengguna melalui PUT /users/{id} dan menyinkronkan cache lokal.
+  static Future<User> updateProfile({
+    required User currentUser,
+    required String firstName,
+    required String lastName,
+    required String username,
+    required String email,
+    required String phone,
+    required String gender,
+    required String birthDate,
+    required String address,
+  }) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    final payload = {
+      'firstName': firstName.trim(),
+      'lastName': lastName.trim(),
+      'username': username.trim(),
+      'email': email.trim(),
+      'phone': phone.trim().isEmpty ? '-' : phone.trim(),
+      'gender': gender.trim().isEmpty ? '-' : gender.trim(),
+      'birthDate': birthDate.trim().isEmpty ? '-' : birthDate.trim(),
+      'address': {'address': address.trim().isEmpty ? '-' : address.trim()},
+    };
+
+    final response = await http.put(
+      Uri.parse('$baseUrl/users/${currentUser.id}'),
+      headers: await _headers(),
+      body: jsonEncode(payload),
+    );
+
+    final isLocalFallback = token == 'local_token' && response.statusCode == 404;
+
+    if (response.statusCode == 200 || isLocalFallback) {
+      User updated;
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final apiUser = User.fromJson(data);
+        updated = currentUser.copyWith(
+          firstName: apiUser.firstName.isNotEmpty
+              ? apiUser.firstName
+              : firstName.trim(),
+          lastName: lastName.trim(),
+          username: apiUser.username.isNotEmpty
+              ? apiUser.username
+              : username.trim(),
+          email: apiUser.email.isNotEmpty ? apiUser.email : email.trim(),
+          phone: phone.trim().isEmpty ? '-' : phone.trim(),
+          gender: gender.trim().isEmpty ? '-' : gender.trim(),
+          birthDate: birthDate.trim().isEmpty ? '-' : birthDate.trim(),
+          address: address.trim().isEmpty ? '-' : address.trim(),
+        );
+      } else {
+        updated = currentUser.copyWith(
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          username: username.trim(),
+          email: email.trim(),
+          phone: phone.trim().isEmpty ? '-' : phone.trim(),
+          gender: gender.trim().isEmpty ? '-' : gender.trim(),
+          birthDate: birthDate.trim().isEmpty ? '-' : birthDate.trim(),
+          address: address.trim().isEmpty ? '-' : address.trim(),
+        );
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      final encoded = jsonEncode(updated.toJson());
+      await prefs.setString(_overrideKey(updated.id), encoded);
+      await prefs.setString('local_user', encoded);
+
+      final sessionPass = prefs.getString('session_password');
+      if (sessionPass != null && prefs.getString('local_password') == null) {
+        await prefs.setString('local_password', sessionPass);
+      }
+
+      return updated;
+    }
+
+    throw Exception(_extractErrorMessage(response, 'Gagal memperbarui profil'));
+  }
+
+  /// Mengubah kata sandi pengguna melalui PUT /users/{id} dan memperbarui kredensial sesi lokal.
+  static Future<void> changePassword({
+    required User currentUser,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    if (newPassword.length < 4) {
+      throw Exception('Kata sandi baru minimal 4 karakter');
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final savedSessionPass = prefs.getString('session_password');
+    final savedLocalPass = prefs.getString('local_password');
+    final expectedPass = savedSessionPass ?? savedLocalPass;
+
+    if (expectedPass != null && expectedPass != currentPassword) {
+      throw Exception('Kata sandi saat ini tidak sesuai');
+    }
+
+    final response = await http.put(
+      Uri.parse('$baseUrl/users/${currentUser.id}'),
+      headers: await _headers(),
+      body: jsonEncode({'password': newPassword}),
+    );
+
+    final isLocalFallback = token == 'local_token' && response.statusCode == 404;
+
+    if (response.statusCode == 200 || isLocalFallback) {
+      await prefs.setString('session_password', newPassword);
+      await prefs.setString('local_password', newPassword);
+      await prefs.setString('local_user', jsonEncode(currentUser.toJson()));
+      return;
+    }
+
+    throw Exception(_extractErrorMessage(response, 'Gagal mengubah kata sandi'));
   }
 
   static Future<List<Product>> getProducts({String search = ''}) async {
