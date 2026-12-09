@@ -1,25 +1,30 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/activity_history.dart';
+import '../models/category.dart';
 import '../models/order.dart';
 import '../models/product.dart';
 import '../models/user.dart';
 
 class ApiService {
-  static const String baseUrl = 'https://dummyjson.com';
+  static const String baseUrl = 'https://mola.forloop.my.id/api';
   static const String apiKey = 'moL@-2026';
 
   static List<Order> orders = [];
-  static bool _ordersLoaded = false;
-  static int _localOrderId = 100;
 
-  static Future<Map<String, String>> _headers() async {
-    final token = await getToken();
+  static Future<Map<String, String>> _headers({
+    bool includeAuth = true,
+    bool jsonContentType = true,
+  }) async {
+    final token = includeAuth ? await getToken() : null;
     return {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
+      'Accept': 'application/json',
+      'api-key': apiKey,
+      if (jsonContentType) 'Content-Type': 'application/json',
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
     };
   }
@@ -34,267 +39,309 @@ class ApiService {
     return prefs.getInt('user_id') ?? 1;
   }
 
-  static String _overrideKey(int userId) => 'profile_override_$userId';
+  static Future<String> getUserRole() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('user_role') ?? 'customer';
+  }
 
-  static User _applyOverride(SharedPreferences prefs, User baseUser) {
-    final raw = prefs.getString(_overrideKey(baseUser.id));
-    if (raw == null || raw.isEmpty) return baseUser;
-    try {
-      final overrideMap = jsonDecode(raw) as Map<String, dynamic>;
-      final overrideUser = User.fromJson(overrideMap);
-      return baseUser.copyWith(
-        firstName: overrideUser.firstName.isNotEmpty
-            ? overrideUser.firstName
-            : baseUser.firstName,
-        lastName: overrideUser.lastName,
-        username: overrideUser.username.isNotEmpty
-            ? overrideUser.username
-            : baseUser.username,
-        email: overrideUser.email.isNotEmpty
-            ? overrideUser.email
-            : baseUser.email,
-        phone: overrideUser.phone,
-        gender: overrideUser.gender,
-        birthDate: overrideUser.birthDate,
-        address: overrideUser.address,
-        image: overrideUser.image.isNotEmpty
-            ? overrideUser.image
-            : baseUser.image,
-      );
-    } catch (_) {
-      return baseUser;
+  static Future<void> _saveUserSession(
+    SharedPreferences prefs,
+    User user, {
+    String? token,
+    String? password,
+  }) async {
+    if (token != null) {
+      await prefs.setString('access_token', token);
+    }
+    await prefs.setInt('user_id', user.id);
+    await prefs.setString('user_role', user.role);
+    await prefs.setString('cached_user', jsonEncode(user.toJson()));
+    if (password != null) {
+      await prefs.setString('session_password', password);
     }
   }
 
   static Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('access_token');
-    await prefs.remove('user_id');
-    await prefs.remove('session_password');
-    orders.clear();
-    _ordersLoaded = false;
-  }
-
-  /// Autentikasi pengguna melalui POST /auth/login (dengan fallback akun lokal hasil register/edit).
-  static Future<User> login(String username, String password) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/login'),
-      headers: await _headers(),
-      body: jsonEncode({
-        'username': username,
-        'password': password,
-        'expiresInMins': 60,
-      }),
-    );
-
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
-    final prefs = await SharedPreferences.getInstance();
-
-    if (response.statusCode == 200) {
-      final baseUser = User.fromJson(data);
-      final user = _applyOverride(prefs, baseUser);
-      await prefs.setString(
-        'access_token',
-        (data['accessToken'] ?? '').toString(),
-      );
-      await prefs.setInt('user_id', user.id);
-      await prefs.setString('session_password', password);
-      return user;
-    }
-
-    final savedUser = prefs.getString('local_user');
-    final savedPass = prefs.getString('local_password');
-    if (savedUser != null && savedPass == password) {
-      final userMap = jsonDecode(savedUser) as Map<String, dynamic>;
-      if (userMap['username'] == username) {
-        final user = _applyOverride(prefs, User.fromJson(userMap));
-        await prefs.setString('access_token', 'local_token');
-        await prefs.setInt('user_id', user.id);
-        await prefs.setString('session_password', password);
-        return user;
+    final token = await getToken();
+    if (token != null && token.isNotEmpty) {
+      try {
+        await http.post(
+          Uri.parse('$baseUrl/logout'),
+          headers: await _headers(),
+        );
+      } catch (_) {
+        // Tetap bersihkan sesi lokal jika server tidak terjangkau atau token sudah kedaluwarsa.
       }
     }
 
-    throw Exception(data['message'] ?? 'Login gagal');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('access_token');
+    await prefs.remove('user_id');
+    await prefs.remove('user_role');
+    await prefs.remove('cached_user');
+    await prefs.remove('session_password');
+    await prefs.remove('local_user');
+    await prefs.remove('local_password');
+    orders.clear();
   }
 
-  /// Registrasi pengguna baru melalui POST /users/add dan menyimpan kredensial lokal.
+  static Future<bool> isLoggedIn() async {
+    final token = await getToken();
+    return token != null && token.trim().isNotEmpty;
+  }
+
+  /// Autentikasi pengguna/admin melalui POST /login dengan email dan password.
+  static Future<User> login(String email, String password) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/login'),
+      headers: await _headers(includeAuth: false),
+      body: jsonEncode({
+        'email': email.trim(),
+        'password': password,
+      }),
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final payload = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      final token = (payload['token'] ?? payload['accessToken'] ?? '')
+          .toString()
+          .trim();
+
+      if (token.isEmpty) {
+        throw Exception('Token login tidak ditemukan dari server');
+      }
+
+      final userJson = payload['user'] is Map<String, dynamic>
+          ? payload['user'] as Map<String, dynamic>
+          : payload;
+      final user = User.fromJson(userJson);
+
+      final prefs = await SharedPreferences.getInstance();
+      await _saveUserSession(
+        prefs,
+        user,
+        token: token,
+        password: password,
+      );
+      return user;
+    }
+
+    throw Exception(
+      _extractErrorMessage(response, 'Email atau kata sandi salah'),
+    );
+  }
+
+  /// Registrasi pengguna baru melalui POST /register.
   static Future<void> register(
     String fullName,
-    String username,
-    String password,
-  ) async {
-    final parts = fullName.trim().split(RegExp(r'\s+'));
-    final firstName = parts.first;
-    final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : '';
-
+    String email,
+    String password, {
+    String? phone,
+  }) async {
     final response = await http.post(
-      Uri.parse('$baseUrl/users/add'),
-      headers: await _headers(),
+      Uri.parse('$baseUrl/register'),
+      headers: await _headers(includeAuth: false),
       body: jsonEncode({
-        'firstName': firstName,
-        'lastName': lastName,
-        'username': username,
-        'email': '$username@dropit.id',
+        'name': fullName.trim(),
+        'email': email.trim(),
+        if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
         'password': password,
-        'phone': '-',
-        'image': 'https://dummyjson.com/icon/$username/128',
+        'password_confirmation': password,
       }),
     );
 
     if (response.statusCode != 200 && response.statusCode != 201) {
-      throw Exception('Registrasi gagal');
+      throw Exception(_extractErrorMessage(response, 'Registrasi gagal'));
     }
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('local_user', response.body);
-    await prefs.setString('local_password', password);
   }
 
-  /// Mengambil data profil pengguna aktif melalui GET /auth/me (atau cache lokal).
+  /// Mengambil data profil pengguna aktif melalui GET /profile.
   static Future<User> getProfile() async {
     final token = await getToken();
     if (token == null || token.isEmpty) throw Exception('Belum login');
 
-    final prefs = await SharedPreferences.getInstance();
-
-    if (token == 'local_token') {
-      final savedUser = prefs.getString('local_user');
-      if (savedUser != null) {
-        final user = _applyOverride(
-          prefs,
-          User.fromJson(jsonDecode(savedUser) as Map<String, dynamic>),
-        );
-        await prefs.setInt('user_id', user.id);
-        return user;
-      }
-      throw Exception('Data profil lokal tidak ditemukan');
-    }
-
     final response = await http.get(
-      Uri.parse('$baseUrl/auth/me'),
-      headers: await _headers(),
+      Uri.parse('$baseUrl/profile'),
+      headers: await _headers(jsonContentType: false),
     );
 
     if (response.statusCode == 200) {
-      final baseUser = User.fromJson(
-        jsonDecode(response.body) as Map<String, dynamic>,
-      );
-      final user = _applyOverride(prefs, baseUser);
-      await prefs.setInt('user_id', user.id);
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final payload = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      final user = User.fromJson(payload);
+
+      final prefs = await SharedPreferences.getInstance();
+      await _saveUserSession(prefs, user);
       return user;
     }
 
-    await logout();
-    throw Exception('Sesi berakhir, silakan login ulang');
+    if (response.statusCode == 401) {
+      await logout();
+      throw Exception('Sesi berakhir, silakan login ulang');
+    }
+
+    throw Exception(_extractErrorMessage(response, 'Gagal memuat profil'));
   }
 
   static String _extractErrorMessage(http.Response response, String fallback) {
     try {
       final decoded = jsonDecode(response.body);
-      if (decoded is Map<String, dynamic> && decoded['message'] != null) {
-        return decoded['message'].toString();
+      if (decoded is Map<String, dynamic>) {
+        final errors = decoded['errors'];
+        if (errors is Map && errors.isNotEmpty) {
+          final firstError = errors.values.first;
+          if (firstError is List && firstError.isNotEmpty) {
+            return firstError.first.toString();
+          }
+          if (firstError != null) {
+            return firstError.toString();
+          }
+        }
+        if (decoded['message'] != null &&
+            decoded['message'].toString().trim().isNotEmpty) {
+          return decoded['message'].toString();
+        }
       }
     } catch (_) {}
     return fallback;
   }
 
-  static Future<User> updateProfileImage({
+  /// Upload avatar pengguna melalui POST /profile/avatar (multipart field: avatar).
+  static Future<User> uploadAvatar({
     required User currentUser,
-    required String imageDataUrl,
+    required Uint8List imageBytes,
+    required String imageName,
   }) async {
-    final updated = currentUser.copyWith(image: imageDataUrl);
-    final prefs = await SharedPreferences.getInstance();
-    final encoded = jsonEncode(updated.toJson());
-    await prefs.setString(_overrideKey(updated.id), encoded);
-    await prefs.setString('local_user', encoded);
-    return updated;
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    final response = await _sendMultipart(
+      method: 'POST',
+      uri: Uri.parse('$baseUrl/profile/avatar'),
+      fields: const {},
+      imageBytes: imageBytes,
+      imageName: imageName,
+      fileField: 'avatar',
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      final rawUrl = (data['avatar_url'] ?? data['avatar'] ?? '')
+          .toString()
+          .trim();
+      final resolvedUrl =
+          rawUrl.isEmpty ||
+              rawUrl.startsWith('http://') ||
+              rawUrl.startsWith('https://')
+          ? rawUrl
+          : 'https://mola.forloop.my.id/storage/$rawUrl';
+      final updated = currentUser.copyWith(image: resolvedUrl);
+      final prefs = await SharedPreferences.getInstance();
+      await _saveUserSession(prefs, updated);
+      return updated;
+    }
+
+    throw Exception(_extractErrorMessage(response, 'Gagal mengunggah foto profil'));
   }
 
-  /// Memperbarui data profil pengguna melalui PUT /users/{id} dan menyinkronkan cache lokal.
+  /// Menghapus foto profil pengguna melalui DELETE /profile/avatar.
+  static Future<User> deleteAvatar({required User currentUser}) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    final response = await http.delete(
+      Uri.parse('$baseUrl/profile/avatar'),
+      headers: await _headers(jsonContentType: false),
+    );
+
+    if (response.statusCode == 200) {
+      final updated = currentUser.copyWith(image: '');
+      final prefs = await SharedPreferences.getInstance();
+      await _saveUserSession(prefs, updated);
+      return updated;
+    }
+
+    throw Exception(_extractErrorMessage(response, 'Gagal menghapus foto profil'));
+  }
+
+  /// Memperbarui data profil pengguna melalui PUT /profile.
   static Future<User> updateProfile({
     required User currentUser,
     required String firstName,
     required String lastName,
-    required String username,
+    String username = '',
     required String email,
     required String phone,
     required String gender,
     required String birthDate,
     required String address,
+    String city = '',
+    String province = '',
+    String postalCode = '',
   }) async {
     final token = await getToken();
     if (token == null || token.isEmpty) throw Exception('Belum login');
 
-    final payload = {
-      'firstName': firstName.trim(),
-      'lastName': lastName.trim(),
-      'username': username.trim(),
-      'email': email.trim(),
-      'phone': phone.trim().isEmpty ? '-' : phone.trim(),
-      'gender': gender.trim().isEmpty ? '-' : gender.trim(),
-      'birthDate': birthDate.trim().isEmpty ? '-' : birthDate.trim(),
-      'address': {'address': address.trim().isEmpty ? '-' : address.trim()},
+    final combinedName = '$firstName $lastName'.trim();
+    final trimmedPhone = phone.trim();
+    final trimmedGender = gender.trim();
+    final trimmedBirthDate = birthDate.trim();
+    final trimmedAddress = address.trim();
+    final trimmedCity = city.trim();
+    final trimmedProvince = province.trim();
+    final trimmedPostal = postalCode.trim();
+
+    final payload = <String, dynamic>{
+      if (combinedName.isNotEmpty) 'name': combinedName,
+      if (combinedName.isNotEmpty) 'full_name': combinedName,
+      if (email.trim().isNotEmpty) 'email': email.trim(),
+      'phone': trimmedPhone.isEmpty || trimmedPhone == '-' ? null : trimmedPhone,
+      'gender': (trimmedGender == 'male' || trimmedGender == 'female')
+          ? trimmedGender
+          : null,
+      'birth_date': trimmedBirthDate.isEmpty || trimmedBirthDate == '-'
+          ? null
+          : trimmedBirthDate,
+      'address':
+          trimmedAddress.isEmpty || trimmedAddress == '-' ? null : trimmedAddress,
+      'city': trimmedCity.isEmpty || trimmedCity == '-' ? null : trimmedCity,
+      'province': trimmedProvince.isEmpty || trimmedProvince == '-'
+          ? null
+          : trimmedProvince,
+      'postal_code': trimmedPostal.isEmpty || trimmedPostal == '-'
+          ? null
+          : trimmedPostal,
     };
 
     final response = await http.put(
-      Uri.parse('$baseUrl/users/${currentUser.id}'),
+      Uri.parse('$baseUrl/profile'),
       headers: await _headers(),
       body: jsonEncode(payload),
     );
 
-    final isLocalFallback =
-        token == 'local_token' && response.statusCode == 404;
-
-    if (response.statusCode == 200 || isLocalFallback) {
-      User updated;
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        final apiUser = User.fromJson(data);
-        updated = currentUser.copyWith(
-          firstName: apiUser.firstName.isNotEmpty
-              ? apiUser.firstName
-              : firstName.trim(),
-          lastName: lastName.trim(),
-          username: apiUser.username.isNotEmpty
-              ? apiUser.username
-              : username.trim(),
-          email: apiUser.email.isNotEmpty ? apiUser.email : email.trim(),
-          phone: phone.trim().isEmpty ? '-' : phone.trim(),
-          gender: gender.trim().isEmpty ? '-' : gender.trim(),
-          birthDate: birthDate.trim().isEmpty ? '-' : birthDate.trim(),
-          address: address.trim().isEmpty ? '-' : address.trim(),
-        );
-      } else {
-        updated = currentUser.copyWith(
-          firstName: firstName.trim(),
-          lastName: lastName.trim(),
-          username: username.trim(),
-          email: email.trim(),
-          phone: phone.trim().isEmpty ? '-' : phone.trim(),
-          gender: gender.trim().isEmpty ? '-' : gender.trim(),
-          birthDate: birthDate.trim().isEmpty ? '-' : birthDate.trim(),
-          address: address.trim().isEmpty ? '-' : address.trim(),
-        );
-      }
-
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      final updated = User.fromJson(data);
       final prefs = await SharedPreferences.getInstance();
-      final encoded = jsonEncode(updated.toJson());
-      await prefs.setString(_overrideKey(updated.id), encoded);
-      await prefs.setString('local_user', encoded);
-
-      final sessionPass = prefs.getString('session_password');
-      if (sessionPass != null && prefs.getString('local_password') == null) {
-        await prefs.setString('local_password', sessionPass);
-      }
-
+      await _saveUserSession(prefs, updated);
       return updated;
     }
 
     throw Exception(_extractErrorMessage(response, 'Gagal memperbarui profil'));
   }
 
-  /// Mengubah kata sandi pengguna melalui PUT /users/{id} dan memperbarui kredensial sesi lokal.
+  /// Mengubah kata sandi (menunggu dukungan endpoint khusus dari API).
   static Future<void> changePassword({
     required User currentUser,
     required String currentPassword,
@@ -303,195 +350,604 @@ class ApiService {
     final token = await getToken();
     if (token == null || token.isEmpty) throw Exception('Belum login');
 
-    if (newPassword.length < 4) {
-      throw Exception('Kata sandi baru minimal 4 karakter');
+    if (newPassword.length < 8) {
+      throw Exception('Kata sandi baru minimal 8 karakter');
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final savedSessionPass = prefs.getString('session_password');
-    final savedLocalPass = prefs.getString('local_password');
-    final expectedPass = savedSessionPass ?? savedLocalPass;
+    throw Exception('Endpoint ubah kata sandi belum tersedia di Mola API');
+  }
 
-    if (expectedPass != null && expectedPass != currentPassword) {
-      throw Exception('Kata sandi saat ini tidak sesuai');
+  static Future<http.Response> _sendMultipart({
+    required String method,
+    required Uri uri,
+    required Map<String, String> fields,
+    Uint8List? imageBytes,
+    String? imageName,
+    String fileField = 'image',
+  }) async {
+    Future<http.Response> sendWith(String httpMethod, {bool spoofPut = false}) async {
+      final request = http.MultipartRequest(httpMethod, uri);
+      request.headers.addAll(
+        await _headers(jsonContentType: false),
+      );
+      request.fields.addAll(fields);
+      if (spoofPut) {
+        request.fields['_method'] = 'PUT';
+      }
+      if (imageBytes != null) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            fileField,
+            imageBytes,
+            filename: (imageName != null && imageName.trim().isNotEmpty)
+                ? imageName.trim()
+                : 'upload.jpg',
+          ),
+        );
+      }
+      final streamed = await request.send();
+      return http.Response.fromStream(streamed);
     }
 
-    final response = await http.put(
-      Uri.parse('$baseUrl/users/${currentUser.id}'),
-      headers: await _headers(),
-      body: jsonEncode({'password': newPassword}),
+    if (method.toUpperCase() == 'PUT') {
+      final res = await sendWith('POST', spoofPut: true);
+      if (res.statusCode == 405) {
+        return sendWith('PUT');
+      }
+      return res;
+    }
+    return sendWith(method.toUpperCase());
+  }
+
+  /// Mengambil daftar seluruh kategori aktif dari GET /categories.
+  static Future<List<Category>> getCategories() async {
+    final headers = await _headers(includeAuth: false, jsonContentType: false);
+    final List<Category> all = [];
+    int page = 1;
+    int lastPage = 1;
+
+    do {
+      final response = await http.get(
+        Uri.parse('$baseUrl/categories?page=$page'),
+        headers: headers,
+      );
+      if (response.statusCode != 200) {
+        throw Exception(_extractErrorMessage(response, 'Gagal memuat kategori'));
+      }
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final rawList = (decoded['data'] ?? []) as List;
+      all.addAll(
+        rawList.whereType<Map<String, dynamic>>().map(Category.fromJson),
+      );
+      final pagination = decoded['pagination'];
+      if (pagination is Map<String, dynamic>) {
+        lastPage = (pagination['last_page'] as num? ?? 1).toInt();
+      }
+      page++;
+    } while (page <= lastPage && page <= 10);
+
+    return all;
+  }
+
+  static Future<Category> getCategoryDetail(int id) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/categories/$id'),
+      headers: await _headers(includeAuth: false, jsonContentType: false),
     );
-
-    final isLocalFallback =
-        token == 'local_token' && response.statusCode == 404;
-
-    if (response.statusCode == 200 || isLocalFallback) {
-      await prefs.setString('session_password', newPassword);
-      await prefs.setString('local_password', newPassword);
-      await prefs.setString('local_user', jsonEncode(currentUser.toJson()));
-      return;
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      return Category.fromJson(data);
     }
-
     throw Exception(
-      _extractErrorMessage(response, 'Gagal mengubah kata sandi'),
+      _extractErrorMessage(response, 'Gagal memuat detail kategori'),
     );
   }
 
-  static Future<List<Product>> getProducts({String search = ''}) async {
-    final url = search.isNotEmpty
-        ? '$baseUrl/products/search?q=$search'
-        : '$baseUrl/products?limit=30';
+  /// Membuat kategori baru melalui POST /categories (khusus admin).
+  static Future<Category> createCategory({
+    required String name,
+    String? slug,
+    String? description,
+    bool isActive = true,
+    Uint8List? imageBytes,
+    String? imageName,
+  }) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
 
-    final response = await http.get(Uri.parse(url), headers: await _headers());
+    final trimmedSlug = slug?.trim() ?? '';
+    final trimmedDesc = description?.trim() ?? '';
 
-    if (response.statusCode != 200) {
-      throw Exception('Gagal memuat produk');
+    final http.Response response;
+    if (imageBytes != null) {
+      response = await _sendMultipart(
+        method: 'POST',
+        uri: Uri.parse('$baseUrl/categories'),
+        fields: {
+          'name': name.trim(),
+          if (trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+          if (trimmedDesc.isNotEmpty) 'description': trimmedDesc,
+          'is_active': isActive ? '1' : '0',
+        },
+        imageBytes: imageBytes,
+        imageName: imageName,
+      );
+    } else {
+      response = await http.post(
+        Uri.parse('$baseUrl/categories'),
+        headers: await _headers(),
+        body: jsonEncode({
+          'name': name.trim(),
+          if (trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+          if (trimmedDesc.isNotEmpty) 'description': trimmedDesc,
+          'is_active': isActive,
+        }),
+      );
     }
 
-    final data = jsonDecode(response.body);
-    List<Product> products = [];
-    for (var item in data['products']) {
-      products.add(Product.fromJson(item));
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      return Category.fromJson(data);
     }
-    return products;
+
+    throw Exception(_extractErrorMessage(response, 'Gagal menambah kategori'));
+  }
+
+  /// Memperbarui kategori melalui PUT /categories/{id} (khusus admin).
+  static Future<Category> updateCategory({
+    required int id,
+    required String name,
+    String? slug,
+    String? description,
+    bool isActive = true,
+    Uint8List? imageBytes,
+    String? imageName,
+  }) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    final trimmedSlug = slug?.trim() ?? '';
+    final trimmedDesc = description?.trim() ?? '';
+
+    final http.Response response;
+    if (imageBytes != null) {
+      response = await _sendMultipart(
+        method: 'PUT',
+        uri: Uri.parse('$baseUrl/categories/$id'),
+        fields: {
+          'name': name.trim(),
+          if (trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+          'description': trimmedDesc,
+          'is_active': isActive ? '1' : '0',
+        },
+        imageBytes: imageBytes,
+        imageName: imageName,
+      );
+    } else {
+      response = await http.put(
+        Uri.parse('$baseUrl/categories/$id'),
+        headers: await _headers(),
+        body: jsonEncode({
+          'name': name.trim(),
+          if (trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+          'description': trimmedDesc.isEmpty ? null : trimmedDesc,
+          'is_active': isActive,
+        }),
+      );
+    }
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      return Category.fromJson(data);
+    }
+
+    throw Exception(_extractErrorMessage(response, 'Gagal memperbarui kategori'));
+  }
+
+  /// Menghapus kategori melalui DELETE /categories/{id} (khusus admin).
+  static Future<void> deleteCategory(int id) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    final response = await http.delete(
+      Uri.parse('$baseUrl/categories/$id'),
+      headers: await _headers(jsonContentType: false),
+    );
+
+    if (response.statusCode == 200) return;
+    throw Exception(_extractErrorMessage(response, 'Gagal menghapus kategori'));
+  }
+
+  static Future<List<Product>> getProducts({
+    String search = '',
+    int? categoryId,
+  }) async {
+    final trimmed = search.trim();
+    final headers = await _headers(includeAuth: false, jsonContentType: false);
+    final List<Product> all = [];
+    int page = 1;
+    int lastPage = 1;
+
+    do {
+      final Uri uri;
+      if (trimmed.length >= 2) {
+        final params = {
+          'keyword': trimmed,
+          'page': '$page',
+          if (categoryId != null) 'category_id': '$categoryId',
+        };
+        uri = Uri.parse('$baseUrl/products/search')
+            .replace(queryParameters: params);
+      } else if (trimmed.isNotEmpty) {
+        final params = {
+          'search': trimmed,
+          'page': '$page',
+          if (categoryId != null) 'category_id': '$categoryId',
+        };
+        uri = Uri.parse('$baseUrl/products').replace(queryParameters: params);
+      } else if (categoryId != null) {
+        uri = Uri.parse('$baseUrl/products/category/$categoryId?page=$page');
+      } else {
+        uri = Uri.parse('$baseUrl/products?page=$page');
+      }
+
+      final response = await http.get(uri, headers: headers);
+      if (response.statusCode != 200) {
+        throw Exception(_extractErrorMessage(response, 'Gagal memuat produk'));
+      }
+
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final rawList = (decoded['data'] ?? decoded['products'] ?? []) as List;
+      all.addAll(
+        rawList.whereType<Map<String, dynamic>>().map(Product.fromJson),
+      );
+      final pagination = decoded['pagination'];
+      if (pagination is Map<String, dynamic>) {
+        lastPage = (pagination['last_page'] as num? ?? 1).toInt();
+      }
+      page++;
+    } while (page <= lastPage && page <= 10);
+
+    return all;
   }
 
   static Future<Product> getProductDetail(int id) async {
     final response = await http.get(
       Uri.parse('$baseUrl/products/$id'),
-      headers: await _headers(),
+      headers: await _headers(includeAuth: false, jsonContentType: false),
     );
 
     if (response.statusCode == 200) {
-      return Product.fromJson(jsonDecode(response.body));
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      return Product.fromJson(data);
     }
 
-    throw Exception('Gagal memuat detail produk');
+    throw Exception(
+      _extractErrorMessage(response, 'Gagal memuat detail produk'),
+    );
   }
 
-  static Future<List<Order>> getOrders({bool refresh = false}) async {
-    if (_ordersLoaded && !refresh) return orders;
+  /// Membuat produk baru melalui POST /products (khusus admin).
+  static Future<Product> createProduct({
+    int? categoryId,
+    required String name,
+    String? slug,
+    required String sku,
+    String? description,
+    required double price,
+    required int stock,
+    double? weight,
+    bool isActive = true,
+    Uint8List? imageBytes,
+    String? imageName,
+  }) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
 
-    final userId = await getUserId();
+    final trimmedSlug = slug?.trim() ?? '';
+    final trimmedDesc = description?.trim() ?? '';
+
+    final http.Response response;
+    if (imageBytes != null) {
+      response = await _sendMultipart(
+        method: 'POST',
+        uri: Uri.parse('$baseUrl/products'),
+        fields: {
+          if (categoryId != null) 'category_id': '$categoryId',
+          'name': name.trim(),
+          if (trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+          'sku': sku.trim(),
+          if (trimmedDesc.isNotEmpty) 'description': trimmedDesc,
+          'price': '$price',
+          'stock': '$stock',
+          if (weight != null) 'weight': '$weight',
+          'is_active': isActive ? '1' : '0',
+        },
+        imageBytes: imageBytes,
+        imageName: imageName,
+      );
+    } else {
+      response = await http.post(
+        Uri.parse('$baseUrl/products'),
+        headers: await _headers(),
+        body: jsonEncode({
+          'category_id': ?categoryId,
+          'name': name.trim(),
+          if (trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+          'sku': sku.trim(),
+          if (trimmedDesc.isNotEmpty) 'description': trimmedDesc,
+          'price': price,
+          'stock': stock,
+          'weight': ?weight,
+          'is_active': isActive,
+        }),
+      );
+    }
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      return Product.fromJson(data);
+    }
+
+    throw Exception(_extractErrorMessage(response, 'Gagal menambah produk'));
+  }
+
+  /// Memperbarui produk melalui PUT /products/{id} (khusus admin).
+  static Future<Product> updateProduct({
+    required int id,
+    int? categoryId,
+    required String name,
+    String? slug,
+    required String sku,
+    String? description,
+    required double price,
+    required int stock,
+    double? weight,
+    bool isActive = true,
+    Uint8List? imageBytes,
+    String? imageName,
+  }) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    final trimmedSlug = slug?.trim() ?? '';
+    final trimmedDesc = description?.trim() ?? '';
+
+    final http.Response response;
+    if (imageBytes != null) {
+      response = await _sendMultipart(
+        method: 'PUT',
+        uri: Uri.parse('$baseUrl/products/$id'),
+        fields: {
+          if (categoryId != null) 'category_id': '$categoryId',
+          'name': name.trim(),
+          if (trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+          'sku': sku.trim(),
+          'description': trimmedDesc,
+          'price': '$price',
+          'stock': '$stock',
+          if (weight != null) 'weight': '$weight',
+          'is_active': isActive ? '1' : '0',
+        },
+        imageBytes: imageBytes,
+        imageName: imageName,
+      );
+    } else {
+      response = await http.put(
+        Uri.parse('$baseUrl/products/$id'),
+        headers: await _headers(),
+        body: jsonEncode({
+          'category_id': categoryId,
+          'name': name.trim(),
+          if (trimmedSlug.isNotEmpty) 'slug': trimmedSlug,
+          'sku': sku.trim(),
+          'description': trimmedDesc.isEmpty ? null : trimmedDesc,
+          'price': price,
+          'stock': stock,
+          'weight': weight,
+          'is_active': isActive,
+        }),
+      );
+    }
+
+    if (response.statusCode == 200) {
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = decoded['data'] is Map<String, dynamic>
+          ? decoded['data'] as Map<String, dynamic>
+          : decoded;
+      return Product.fromJson(data);
+    }
+
+    throw Exception(_extractErrorMessage(response, 'Gagal memperbarui produk'));
+  }
+
+  /// Menghapus produk melalui DELETE /products/{id} (khusus admin).
+  static Future<void> deleteProduct(int id) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    final response = await http.delete(
+      Uri.parse('$baseUrl/products/$id'),
+      headers: await _headers(jsonContentType: false),
+    );
+
+    if (response.statusCode == 200) return;
+    throw Exception(_extractErrorMessage(response, 'Gagal menghapus produk'));
+  }
+
+  static List<Order> _parseCartItems(Map<String, dynamic> decoded) {
+    final data = decoded['data'] is Map<String, dynamic>
+        ? decoded['data'] as Map<String, dynamic>
+        : decoded;
+    final rawItems = (data['items'] ?? []) as List;
+    final parsed = rawItems
+        .whereType<Map<String, dynamic>>()
+        .map(Order.fromMolaCartItem)
+        .toList();
+    orders = parsed;
+    return parsed;
+  }
+
+  /// Mengambil keranjang aktif melalui GET /cart.
+  static Future<List<Order>> getOrders({bool refresh = true}) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
     final response = await http.get(
-      Uri.parse('$baseUrl/carts/user/$userId'),
-      headers: await _headers(),
+      Uri.parse('$baseUrl/cart'),
+      headers: await _headers(jsonContentType: false),
     );
 
     if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      List<Order> fetched = [];
-      for (var cart in data['carts']) {
-        final cartId = (cart['id'] as num? ?? 0).toInt();
-        final items = cart['products'] as List? ?? [];
-        if (items.isNotEmpty) {
-          final first = items.first;
-          fetched.add(
-            Order(
-              id: cartId,
-              productId: (first['id'] as num? ?? 0).toInt(),
-              title: (first['title'] ?? '').toString(),
-              price: (first['price'] as num? ?? 0).toDouble(),
-              quantity: (first['quantity'] as num? ?? 1).toInt(),
-              thumbnail: (first['thumbnail'] ?? '').toString(),
-            ),
-          );
-        }
-      }
-
-      if (!_ordersLoaded) {
-        orders = [...orders, ...fetched];
-        _ordersLoaded = true;
-      }
-      return orders;
+      return _parseCartItems(jsonDecode(response.body) as Map<String, dynamic>);
     }
 
-    return orders;
+    if (response.statusCode == 401) {
+      await logout();
+      throw Exception('Sesi berakhir, silakan login ulang');
+    }
+
+    throw Exception(_extractErrorMessage(response, 'Gagal memuat keranjang'));
   }
 
-  static Future<Order> buyProduct(Product product, int quantity) async {
-    final userId = await getUserId();
+  /// Menambahkan produk ke keranjang melalui POST /cart/items.
+  static Future<List<Order>> buyProduct(Product product, int quantity) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
     final response = await http.post(
-      Uri.parse('$baseUrl/carts/add'),
+      Uri.parse('$baseUrl/cart/items'),
       headers: await _headers(),
       body: jsonEncode({
-        'userId': userId,
-        'products': [
-          {'id': product.id, 'quantity': quantity},
-        ],
+        'product_id': product.id,
+        'quantity': quantity,
       }),
     );
 
     if (response.statusCode == 200 || response.statusCode == 201) {
-      final data = jsonDecode(response.body);
-      final items = data['products'] as List? ?? [];
-      final item = items.isNotEmpty ? items.first : null;
-
-      _localOrderId++;
-      final order = Order(
-        id: _localOrderId,
-        productId: product.id,
-        title: (item?['title'] ?? product.title).toString(),
-        price: (item?['price'] as num? ?? product.price).toDouble(),
-        quantity: (item?['quantity'] as num? ?? quantity).toInt(),
-        thumbnail: (item?['thumbnail'] ?? product.thumbnail).toString(),
-      );
-
-      orders.insert(0, order);
-      return order;
+      return _parseCartItems(jsonDecode(response.body) as Map<String, dynamic>);
     }
 
-    throw Exception('Gagal membeli produk');
+    throw Exception(
+      _extractErrorMessage(response, 'Gagal menambahkan ke keranjang'),
+    );
   }
 
-  static Future<Order> updateOrderQuantity(Order order, int newQuantity) async {
+  /// Memperbarui kuantitas item keranjang melalui PUT /cart/items/{id}.
+  static Future<List<Order>> updateOrderQuantity(
+    Order order,
+    int newQuantity,
+  ) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
     final response = await http.put(
-      Uri.parse('$baseUrl/carts/${order.id}'),
+      Uri.parse('$baseUrl/cart/items/${order.id}'),
       headers: await _headers(),
-      body: jsonEncode({
-        'merge': false,
-        'products': [
-          {'id': order.productId, 'quantity': newQuantity},
-        ],
-      }),
+      body: jsonEncode({'quantity': newQuantity}),
     );
 
-    if (response.statusCode == 200 || order.id > 50) {
-      if (response.statusCode == 200) {
-        jsonDecode(response.body);
-      }
-
-      final updated = Order(
-        id: order.id,
-        productId: order.productId,
-        title: order.title,
-        price: order.price,
-        quantity: newQuantity,
-        thumbnail: order.thumbnail,
-      );
-
-      final index = orders.indexWhere((o) => o.id == order.id);
-      if (index != -1) orders[index] = updated;
-      return updated;
+    if (response.statusCode == 200) {
+      return _parseCartItems(jsonDecode(response.body) as Map<String, dynamic>);
     }
 
-    throw Exception('Gagal mengubah jumlah pembelian');
+    throw Exception(
+      _extractErrorMessage(response, 'Gagal mengubah jumlah item'),
+    );
   }
 
-  static Future<bool> deleteOrder(int orderId) async {
+  /// Menghapus satu item dari keranjang melalui DELETE /cart/items/{id}.
+  static Future<List<Order>> deleteOrder(int cartItemId) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
     final response = await http.delete(
-      Uri.parse('$baseUrl/carts/$orderId'),
-      headers: await _headers(),
+      Uri.parse('$baseUrl/cart/items/$cartItemId'),
+      headers: await _headers(jsonContentType: false),
     );
 
-    if (response.statusCode == 200 || orderId > 50) {
-      if (response.statusCode == 200) {
-        jsonDecode(response.body);
-      }
-      orders.removeWhere((o) => o.id == orderId);
-      return true;
+    if (response.statusCode == 200) {
+      return _parseCartItems(jsonDecode(response.body) as Map<String, dynamic>);
     }
 
-    throw Exception('Gagal membatalkan pembelian');
+    throw Exception(
+      _extractErrorMessage(response, 'Gagal menghapus item dari keranjang'),
+    );
+  }
+
+  /// Mengosongkan seluruh item keranjang melalui DELETE /cart.
+  static Future<List<Order>> clearCart() async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    final response = await http.delete(
+      Uri.parse('$baseUrl/cart'),
+      headers: await _headers(jsonContentType: false),
+    );
+
+    if (response.statusCode == 200) {
+      return _parseCartItems(jsonDecode(response.body) as Map<String, dynamic>);
+    }
+
+    throw Exception(
+      _extractErrorMessage(response, 'Gagal mengosongkan keranjang'),
+    );
+  }
+
+  /// Mengambil riwayat aktivitas pengguna melalui GET /histories.
+  static Future<List<ActivityHistory>> getHistories() async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) throw Exception('Belum login');
+
+    final headers = await _headers(jsonContentType: false);
+    final List<ActivityHistory> all = [];
+    int page = 1;
+    int lastPage = 1;
+
+    do {
+      final response = await http.get(
+        Uri.parse('$baseUrl/histories?page=$page'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 401) {
+        await logout();
+        throw Exception('Sesi berakhir, silakan login ulang');
+      }
+
+      if (response.statusCode != 200) {
+        throw Exception(
+          _extractErrorMessage(response, 'Gagal memuat riwayat aktivitas'),
+        );
+      }
+
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final rawList = (decoded['data'] ?? []) as List;
+      all.addAll(
+        rawList.whereType<Map<String, dynamic>>().map(ActivityHistory.fromJson),
+      );
+      final pagination = decoded['pagination'];
+      if (pagination is Map<String, dynamic>) {
+        lastPage = (pagination['last_page'] as num? ?? 1).toInt();
+      }
+      page++;
+    } while (page <= lastPage && page <= 5);
+
+    return all;
   }
 }

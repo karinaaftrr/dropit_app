@@ -17,11 +17,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   late final TextEditingController firstNameController;
   late final TextEditingController lastNameController;
-  late final TextEditingController usernameController;
   late final TextEditingController emailController;
   late final TextEditingController phoneController;
   late final TextEditingController birthDateController;
   late final TextEditingController addressController;
+  late final TextEditingController cityController;
+  late final TextEditingController provinceController;
+  late final TextEditingController postalCodeController;
 
   late String selectedGender;
   bool isSaving = false;
@@ -32,7 +34,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final u = widget.user;
     firstNameController = TextEditingController(text: u.firstName);
     lastNameController = TextEditingController(text: u.lastName);
-    usernameController = TextEditingController(text: u.username);
     emailController = TextEditingController(text: u.email);
     phoneController = TextEditingController(
       text: u.phone == '-' ? '' : u.phone,
@@ -41,8 +42,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       text: u.birthDate == '-' ? '' : u.birthDate,
     );
     addressController = TextEditingController(
-      text: u.address == '-' ? '' : u.address,
+      text: u.streetAddress.isNotEmpty
+          ? u.streetAddress
+          : (u.address == '-' ? '' : u.address),
     );
+    cityController = TextEditingController(text: u.city);
+    provinceController = TextEditingController(text: u.province);
+    postalCodeController = TextEditingController(text: u.postalCode);
 
     final normalizedGender = u.gender.toLowerCase();
     if (normalizedGender == 'male' || normalizedGender == 'female') {
@@ -56,11 +62,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void dispose() {
     firstNameController.dispose();
     lastNameController.dispose();
-    usernameController.dispose();
     emailController.dispose();
     phoneController.dispose();
     birthDateController.dispose();
     addressController.dispose();
+    cityController.dispose();
+    provinceController.dispose();
+    postalCodeController.dispose();
     super.dispose();
   }
 
@@ -96,12 +104,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         currentUser: widget.user,
         firstName: firstNameController.text,
         lastName: lastNameController.text,
-        username: usernameController.text,
         email: emailController.text,
         phone: phoneController.text,
         gender: selectedGender,
         birthDate: birthDateController.text,
         address: addressController.text,
+        city: cityController.text,
+        province: provinceController.text,
+        postalCode: postalCodeController.text,
       );
 
       if (!mounted) return;
@@ -146,18 +156,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               decoration: const InputDecoration(
                 hintText: 'Masukkan nama belakang',
               ),
-            ),
-            const SizedBox(height: 16),
-            _buildLabel('Username'),
-            TextFormField(
-              controller: usernameController,
-              decoration: const InputDecoration(hintText: 'Masukkan username'),
-              validator: (val) {
-                final text = val?.trim() ?? '';
-                if (text.isEmpty) return 'Username wajib diisi';
-                if (text.contains(' ')) return 'Username tidak boleh pakai spasi';
-                return null;
-              },
             ),
             const SizedBox(height: 16),
             _buildLabel('Email'),
@@ -211,6 +209,46 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               controller: addressController,
               maxLines: 2,
               decoration: const InputDecoration(hintText: 'Masukkan alamat lengkap'),
+            ),
+            const SizedBox(height: 16),
+            _buildLabel('Kota'),
+            TextFormField(
+              controller: cityController,
+              decoration: const InputDecoration(hintText: 'Masukkan kota'),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildLabel('Provinsi'),
+                      TextFormField(
+                        controller: provinceController,
+                        decoration: const InputDecoration(
+                          hintText: 'Masukkan provinsi',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildLabel('Kode Pos'),
+                      TextFormField(
+                        controller: postalCodeController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(hintText: '12345'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 28),
             ElevatedButton(

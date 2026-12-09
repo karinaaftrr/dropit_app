@@ -12,7 +12,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final usernameController = TextEditingController();
+  final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
   bool isLoading = false;
@@ -20,28 +20,34 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    usernameController.dispose();
+    emailController.dispose();
     passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _login() async {
-    final username = usernameController.text.trim();
+    final email = emailController.text.trim();
     final password = passwordController.text;
 
-    if (username.isEmpty || password.isEmpty) {
-      _showMessage('Username dan kata sandi wajib diisi', isError: true);
+    if (email.isEmpty || password.isEmpty) {
+      _showMessage('Email dan kata sandi wajib diisi', isError: true);
+      return;
+    }
+
+    if (!email.contains('@')) {
+      _showMessage('Format email tidak valid', isError: true);
       return;
     }
 
     setState(() => isLoading = true);
 
     try {
-      final user = await ApiService.login(username, password);
+      final user = await ApiService.login(email, password);
       if (!mounted) return;
-      Navigator.pushReplacement(
+      Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => DashboardScreen(initialUser: user)),
+        (route) => false,
       );
     } catch (e) {
       if (!mounted) return;
@@ -58,7 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
 
     if (result != null) {
-      usernameController.text = result['username'] ?? '';
+      emailController.text = result['email'] ?? result['username'] ?? '';
       passwordController.text = result['password'] ?? '';
     }
   }
@@ -75,6 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -113,12 +120,15 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: TextStyle(color: Colors.grey),
                 ),
                 const SizedBox(height: 28),
-                const Text('Username'),
+                const Text('Email'),
                 const SizedBox(height: 8),
                 TextField(
-                  controller: usernameController,
+                  controller: emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.email],
                   decoration: const InputDecoration(
-                    hintText: 'Masukkan username',
+                    hintText: 'Masukkan email (contoh: admin@tokodemo.test)',
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -127,6 +137,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextField(
                   controller: passwordController,
                   obscureText: hidePassword,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) {
+                    if (!isLoading) _login();
+                  },
                   decoration: InputDecoration(
                     hintText: 'Masukkan kata sandi',
                     suffixIcon: IconButton(

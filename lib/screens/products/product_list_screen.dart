@@ -1,16 +1,24 @@
+import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
 
 import '../../main.dart';
+import '../../models/category.dart';
 import '../../models/product.dart';
 import '../../services/api_service.dart';
+import '../../widgets/mola_network_image.dart';
 import '../orders/order_history_screen.dart';
 import 'product_detail_screen.dart';
 import '../profile/profile_screen.dart';
 
 class ProductListScreen extends StatefulWidget {
   final bool embedded;
+  final ValueListenable<int>? refreshTrigger;
 
-  const ProductListScreen({super.key, this.embedded = false});
+  const ProductListScreen({
+    super.key,
+    this.embedded = false,
+    this.refreshTrigger,
+  });
 
   @override
   State<ProductListScreen> createState() => _ProductListScreenState();
@@ -20,28 +28,56 @@ class _ProductListScreenState extends State<ProductListScreen> {
   final searchController = TextEditingController();
 
   List<Product> products = [];
+  List<Category> categories = [];
   bool isLoading = true;
   String? errorMessage;
-  String selectedCategory = 'Semua';
-
-  final categories = {
-    'Semua': 'Semua',
-    'beauty': 'Kecantikan',
-    'fragrances': 'Parfum',
-    'furniture': 'Perabot',
-    'groceries': 'Kebutuhan',
-  };
+  int? selectedCategoryId;
 
   @override
   void initState() {
     super.initState();
-    _loadProducts();
+    widget.refreshTrigger?.addListener(_onExternalRefresh);
+    _loadInitial();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProductListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTrigger != widget.refreshTrigger) {
+      oldWidget.refreshTrigger?.removeListener(_onExternalRefresh);
+      widget.refreshTrigger?.addListener(_onExternalRefresh);
+    }
   }
 
   @override
   void dispose() {
+    widget.refreshTrigger?.removeListener(_onExternalRefresh);
     searchController.dispose();
     super.dispose();
+  }
+
+  void _onExternalRefresh() {
+    _loadInitial();
+  }
+
+  Future<void> _loadInitial() async {
+    await Future.wait([_loadCategories(), _loadProducts()]);
+  }
+
+  Future<void> _loadCategories() async {
+    try {
+      final result = await ApiService.getCategories();
+      if (!mounted) return;
+      setState(() {
+        categories = result;
+        if (selectedCategoryId != null &&
+            !categories.any((c) => c.id == selectedCategoryId)) {
+          selectedCategoryId = null;
+        }
+      });
+    } catch (_) {
+      // Katalog tetap dapat dimuat meskipun daftar kategori gagal diambil.
+    }
   }
 
   Future<void> _loadProducts() async {
@@ -53,6 +89,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     try {
       final result = await ApiService.getProducts(
         search: searchController.text.trim(),
+        categoryId: selectedCategoryId,
       );
       if (!mounted) return;
       setState(() {
@@ -68,16 +105,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
     }
   }
 
-  List<Product> _getFilteredProducts() {
-    if (selectedCategory == 'Semua') return products;
-    return products
-        .where((p) => p.category.toLowerCase() == selectedCategory)
-        .toList();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final displayed = _getFilteredProducts();
+    final displayed = products;
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -88,7 +118,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
             controller: searchController,
             onSubmitted: (_) => _loadProducts(),
             decoration: InputDecoration(
-              hintText: 'Cari produk...',
+              hintText: 'Cari nama atau SKU produk...',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: IconButton(
                 icon: const Icon(Icons.clear),
@@ -106,24 +136,49 @@ class _ProductListScreenState extends State<ProductListScreen> {
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            children: categories.entries.map((entry) {
-              final active = selectedCategory == entry.key;
-              return Padding(
+            children: [
+              Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
-                  label: Text(entry.value),
-                  selected: active,
+                  label: const Text('Semua'),
+                  selected: selectedCategoryId == null,
                   selectedColor: kAccentColor,
                   labelStyle: TextStyle(
-                    color: active ? kBgColor : Colors.white70,
+                    color: selectedCategoryId == null
+                        ? kBgColor
+                        : Colors.white70,
                     fontWeight: FontWeight.w600,
                   ),
                   onSelected: (_) {
-                    setState(() => selectedCategory = entry.key);
+                    if (selectedCategoryId != null) {
+                      setState(() => selectedCategoryId = null);
+                      _loadProducts();
+                    }
                   },
                 ),
-              );
-            }).toList(),
+              ),
+              ...categories.map((category) {
+                final active = selectedCategoryId == category.id;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(category.name),
+                    selected: active,
+                    selectedColor: kAccentColor,
+                    labelStyle: TextStyle(
+                      color: active ? kBgColor : Colors.white70,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    onSelected: (_) {
+                      setState(() {
+                        selectedCategoryId = active ? null : category.id;
+                      });
+                      _loadProducts();
+                    },
+                  ),
+                );
+              }),
+            ],
           ),
         ),
         Padding(
@@ -214,7 +269,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
     return RefreshIndicator(
       color: kAccentColor,
-      onRefresh: _loadProducts,
+      onRefresh: _loadInitial,
       child: GridView.builder(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -247,11 +302,9 @@ class _ProductListScreenState extends State<ProductListScreen> {
                   Expanded(
                     child: Center(
                       child: product.thumbnail.isNotEmpty
-                          ? Image.network(
-                              product.thumbnail,
+                          ? MolaNetworkImage(
+                              url: product.thumbnail,
                               fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) =>
-                                  const Icon(Icons.image_not_supported),
                             )
                           : const Icon(Icons.inventory_2_outlined, size: 36),
                     ),

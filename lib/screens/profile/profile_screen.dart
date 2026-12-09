@@ -6,9 +6,12 @@ import 'package:image_picker/image_picker.dart';
 import '../../main.dart';
 import '../../models/user.dart';
 import '../../services/api_service.dart';
-import 'change_password_screen.dart';
-import 'edit_profile_screen.dart';
+import '../../widgets/mola_network_image.dart';
 import '../auth/login_screen.dart';
+import '../auth/register_screen.dart';
+import '../dashboard/dashboard_screen.dart';
+import '../orders/order_history_screen.dart';
+import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -20,6 +23,7 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   User? user;
   bool isLoading = true;
+  bool isGuest = false;
   String? errorMessage;
   bool isUpdatingPhoto = false;
   final ImagePicker _imagePicker = ImagePicker();
@@ -33,19 +37,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadProfile() async {
     setState(() {
       isLoading = true;
+      isGuest = false;
       errorMessage = null;
     });
+
+    final loggedIn = await ApiService.isLoggedIn();
+    if (!loggedIn) {
+      if (!mounted) return;
+      setState(() {
+        user = null;
+        isGuest = true;
+        isLoading = false;
+      });
+      return;
+    }
 
     try {
       final result = await ApiService.getProfile();
       if (!mounted) return;
       setState(() {
         user = result;
+        isGuest = false;
         isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
+      final stillLoggedIn = await ApiService.isLoggedIn();
       setState(() {
+        isGuest = !stillLoggedIn;
         errorMessage = e.toString().replaceFirst('Exception: ', '');
         isLoading = false;
       });
@@ -63,18 +82,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _openChangePassword() async {
-    if (user == null) return;
-    await Navigator.push<bool>(
+  void _openCartAndHistory() {
+    Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ChangePasswordScreen(user: user!)),
+      MaterialPageRoute(builder: (_) => const OrderHistoryScreen()),
     );
+  }
+
+  void _openLogin() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+  }
+
+  Future<void> _openRegister() async {
+    final result = await Navigator.push<Map<String, String>>(
+      context,
+      MaterialPageRoute(builder: (_) => const RegisterScreen()),
+    );
+    if (result != null && mounted) {
+      _openLogin();
+    }
   }
 
   Future<void> _showPhotoOptions() async {
     if (user == null) return;
 
-    final source = await showModalBottomSheet<ImageSource>(
+    final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: kCardColor,
       shape: const RoundedRectangleBorder(
@@ -89,52 +124,69 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ListTile(
                 leading: const Icon(Icons.photo_library_outlined),
                 title: const Text('Pilih dari Galeri'),
-                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+                onTap: () => Navigator.pop(ctx, 'gallery'),
               ),
               ListTile(
                 leading: const Icon(Icons.camera_alt_outlined),
                 title: const Text('Ambil dengan Kamera'),
-                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+                onTap: () => Navigator.pop(ctx, 'camera'),
               ),
+              if (user!.image.isNotEmpty)
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline,
+                    color: kDangerColor,
+                  ),
+                  title: const Text(
+                    'Hapus Foto Profil',
+                    style: TextStyle(color: kDangerColor),
+                  ),
+                  onTap: () => Navigator.pop(ctx, 'delete'),
+                ),
             ],
           ),
         ),
       ),
     );
 
-    if (source == null) return;
-    await _pickAndUpdatePhoto(source);
+    if (action == null) return;
+    if (action == 'delete') {
+      await _deleteAvatar();
+      return;
+    }
+    await _pickAndUpdatePhoto(
+      action == 'camera' ? ImageSource.camera : ImageSource.gallery,
+    );
   }
 
   Future<void> _pickAndUpdatePhoto(ImageSource source) async {
     try {
       final picked = await _imagePicker.pickImage(
         source: source,
-        imageQuality: 70,
-        maxWidth: 800,
-        maxHeight: 800,
+        imageQuality: 75,
+        maxWidth: 1000,
+        maxHeight: 1000,
       );
       if (picked == null || user == null) return;
 
       setState(() => isUpdatingPhoto = true);
       final bytes = await picked.readAsBytes();
-      final mimeType = picked.mimeType ?? 'image/jpeg';
-      final dataUrl = 'data:$mimeType;base64,${base64Encode(bytes)}';
 
-      final updated = await ApiService.updateProfileImage(
+      final updated = await ApiService.uploadAvatar(
         currentUser: user!,
-        imageDataUrl: dataUrl,
+        imageBytes: bytes,
+        imageName: picked.name,
       );
       if (!mounted) return;
       setState(() => user = updated);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Foto profil berhasil diperbarui')),
       );
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Gagal memperbarui foto profil'),
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
           backgroundColor: kDangerColor,
         ),
       );
@@ -143,18 +195,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  ImageProvider<Object>? _avatarImage(String image) {
-    if (image.isEmpty) return null;
+  Future<void> _deleteAvatar() async {
+    if (user == null) return;
+    setState(() => isUpdatingPhoto = true);
+    try {
+      final updated = await ApiService.deleteAvatar(currentUser: user!);
+      if (!mounted) return;
+      setState(() => user = updated);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Foto profil berhasil dihapus')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: kDangerColor,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => isUpdatingPhoto = false);
+    }
+  }
+
+  Widget _buildAvatar(String image) {
+    const fallbackIcon = Icon(Icons.person, size: 42);
+    if (image.isEmpty) return fallbackIcon;
+
     if (image.startsWith('data:image')) {
       final commaIndex = image.indexOf(',');
-      if (commaIndex == -1) return null;
+      if (commaIndex == -1) return fallbackIcon;
       try {
-        return MemoryImage(base64Decode(image.substring(commaIndex + 1)));
+        return Image.memory(
+          base64Decode(image.substring(commaIndex + 1)),
+          width: 92,
+          height: 92,
+          fit: BoxFit.cover,
+        );
       } catch (_) {
-        return null;
+        return fallbackIcon;
       }
     }
-    return NetworkImage(image);
+
+    return MolaNetworkImage(
+      url: image,
+      width: 92,
+      height: 92,
+      fit: BoxFit.cover,
+      fallback: fallbackIcon,
+    );
   }
 
   Future<void> _logout() async {
@@ -183,7 +272,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      MaterialPageRoute(builder: (_) => const DashboardScreen()),
       (route) => false,
     );
   }
@@ -219,6 +308,69 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (isLoading) {
       return const Center(
         child: CircularProgressIndicator(color: kAccentColor),
+      );
+    }
+
+    if (isGuest) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  color: kCardColor,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: kAccentColor.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.person_outline,
+                  size: 48,
+                  color: kAccentColor,
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Belum Masuk Akun',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Masuk atau buat akun untuk mengelola profil, keranjang belanja, dan melihat riwayat aktivitas.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.grey, height: 1.5),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _openLogin,
+                child: const Text(
+                  'Masuk',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _openRegister,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                  side: const BorderSide(color: kAccentColor),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Buat Akun',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     }
 
@@ -265,13 +417,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 Stack(
                   children: [
-                    CircleAvatar(
-                      radius: 46,
-                      backgroundColor: kCardColor,
-                      backgroundImage: _avatarImage(activeUser.image),
-                      child: activeUser.image.isEmpty
-                          ? const Icon(Icons.person, size: 42)
-                          : null,
+                    Container(
+                      width: 92,
+                      height: 92,
+                      decoration: const BoxDecoration(
+                        color: kCardColor,
+                        shape: BoxShape.circle,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: _buildAvatar(activeUser.image),
                     ),
                     Positioned(
                       right: 0,
@@ -317,7 +471,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '@${activeUser.username}',
+                  activeUser.email,
                   style: const TextStyle(
                     color: kAccentColor,
                     fontWeight: FontWeight.w500,
@@ -361,7 +515,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _openChangePassword,
+                  onPressed: _openCartAndHistory,
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(double.infinity, 48),
                     side: const BorderSide(color: kAccentColor),
@@ -369,9 +523,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  icon: const Icon(Icons.lock_outline, size: 18),
+                  icon: const Icon(Icons.shopping_cart_outlined, size: 18),
                   label: const Text(
-                    'Ubah Sandi',
+                    'Keranjang',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -383,8 +537,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             title: 'Informasi Pribadi',
             children: [
               _infoRow('Nama Lengkap', activeUser.fullName),
-              const Divider(height: 22),
-              _infoRow('Username', '@${activeUser.username}'),
               const Divider(height: 22),
               _infoRow('Jenis Kelamin', _formatGender(activeUser.gender)),
               const Divider(height: 22),
