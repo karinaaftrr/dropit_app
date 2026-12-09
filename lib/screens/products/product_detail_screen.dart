@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../main.dart';
 import '../../models/product.dart';
 import '../../services/api_service.dart';
+import '../../widgets/mola_network_image.dart';
+import '../auth/login_screen.dart';
 import '../orders/order_history_screen.dart';
 
 class ProductDetailScreen extends StatefulWidget {
@@ -39,6 +41,40 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Future<void> _buyProduct() async {
+    final loggedIn = await ApiService.isLoggedIn();
+    if (!loggedIn) {
+      if (!mounted) return;
+      final goLogin = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Masuk Terlebih Dahulu'),
+          content: const Text(
+            'Silakan masuk akun terlebih dahulu untuk menambahkan produk ke keranjang.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Nanti'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(
+                'Masuk',
+                style: TextStyle(color: kAccentColor),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (goLogin == true && mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+        );
+      }
+      return;
+    }
+
     setState(() => isBuying = true);
 
     try {
@@ -46,9 +82,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Berhasil membeli ${product.title} (x$quantity)'),
+          content: Text(
+            'Berhasil menambahkan ${product.title} (x$quantity) ke keranjang',
+          ),
           action: SnackBarAction(
-            label: 'Riwayat',
+            label: 'Keranjang',
             textColor: kAccentColor,
             onPressed: () {
               Navigator.push(
@@ -91,11 +129,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: product.thumbnail.isNotEmpty
-                      ? Image.network(
-                          product.thumbnail,
+                      ? MolaNetworkImage(
+                          url: product.thumbnail,
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) =>
-                              const Icon(Icons.image_not_supported, size: 48),
+                          fallback: const Icon(
+                            Icons.image_not_supported,
+                            size: 48,
+                          ),
                         )
                       : const Icon(Icons.inventory_2_outlined, size: 48),
                 ),
@@ -103,17 +143,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      '${product.category.toUpperCase()} • ${product.brand}',
-                      style: const TextStyle(color: Colors.grey),
+                    Expanded(
+                      child: Text(
+                        '${product.category.toUpperCase()} • ${product.sku}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.grey),
+                      ),
                     ),
-                    Row(
-                      children: [
-                        const Icon(Icons.star, color: kAccentColor, size: 18),
-                        const SizedBox(width: 4),
-                        Text(product.rating.toStringAsFixed(1)),
-                      ],
-                    ),
+                    if (product.weight != null)
+                      Text(
+                        '${product.weight} kg',
+                        style: const TextStyle(color: Colors.grey),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 8),

@@ -11,7 +11,7 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final fullNameController = TextEditingController();
-  final usernameController = TextEditingController();
+  final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
   bool isLoading = false;
@@ -20,20 +20,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   void dispose() {
     fullNameController.dispose();
-    usernameController.dispose();
+    emailController.dispose();
     passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _register() async {
     final fullName = fullNameController.text.trim();
-    final username = usernameController.text.trim();
+    final email = emailController.text.trim();
     final password = passwordController.text;
 
-    if (fullName.isEmpty || username.isEmpty || password.length < 4) {
+    if (fullName.isEmpty || !email.contains('@') || password.length < 8) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Isi semua data (kata sandi minimal 4 karakter)'),
+          content: Text(
+            'Isi nama, email valid, dan kata sandi minimal 8 karakter',
+          ),
           backgroundColor: kDangerColor,
         ),
       );
@@ -43,12 +45,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => isLoading = true);
 
     try {
-      await ApiService.register(fullName, username, password);
+      await ApiService.register(fullName, email, password);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Akun berhasil dibuat. Silakan masuk.')),
       );
-      Navigator.pop(context, {'username': username, 'password': password});
+      Navigator.pop(context, {'email': email, 'password': password});
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -112,12 +114,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text('Username'),
+                const Text('Email'),
                 const SizedBox(height: 8),
                 TextField(
-                  controller: usernameController,
+                  controller: emailController,
+                  keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
-                    hintText: 'Masukkan username',
+                    hintText: 'Masukkan email',
                   ),
                 ),
                 const SizedBox(height: 16),
