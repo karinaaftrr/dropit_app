@@ -4,6 +4,7 @@ import '../../models/product.dart';
 import '../../services/api_service.dart';
 import '../../widgets/mola_network_image.dart';
 import '../auth/login_screen.dart';
+import '../orders/checkout_screen.dart';
 import '../orders/order_history_screen.dart';
 
 class ProductDetailScreen extends StatefulWidget {
@@ -19,7 +20,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   late Product product;
   int quantity = 1;
   bool isLoading = false;
-  bool isBuying = false;
+  bool isAddingToCart = false;
 
   @override
   void initState() {
@@ -40,7 +41,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     }
   }
 
-  Future<void> _buyProduct() async {
+  Future<void> _addToCart() async {
     final loggedIn = await ApiService.isLoggedIn();
     if (!loggedIn) {
       if (!mounted) return;
@@ -75,28 +76,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       return;
     }
 
-    setState(() => isBuying = true);
+    setState(() => isAddingToCart = true);
 
     try {
       await ApiService.buyProduct(product, quantity);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Berhasil menambahkan ${product.title} (x$quantity) ke keranjang',
-          ),
-          action: SnackBarAction(
-            label: 'Keranjang',
-            textColor: kAccentColor,
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const OrderHistoryScreen()),
-              );
-            },
-          ),
-        ),
-      );
+      await _showCartAddedDialog();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -106,8 +91,99 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => isBuying = false);
+      if (mounted) setState(() => isAddingToCart = false);
     }
+  }
+
+  Future<void> _showCartAddedDialog() {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: kCardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Align(
+                alignment: Alignment.topRight,
+                child: IconButton(
+                  tooltip: 'Tutup',
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.close, color: Colors.grey),
+                ),
+              ),
+              const Icon(
+                Icons.check_circle_outline,
+                color: kAccentColor,
+                size: 52,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Berhasil Ditambahkan',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${product.title} (x$quantity) berhasil ditambahkan ke keranjang.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, height: 1.4),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 44),
+                        side: const BorderSide(color: Colors.grey),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text('Tutup'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const OrderHistoryScreen(),
+                          ),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(double.infinity, 44),
+                      ),
+                      child: const Text(
+                        'Keranjang',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _goToCheckout() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CheckoutScreen(product: product, quantity: quantity),
+      ),
+    );
   }
 
   @override
@@ -207,6 +283,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   onPressed: quantity > 1
                       ? () => setState(() => quantity--)
                       : null,
+                  visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.remove_circle_outline),
                 ),
                 Text(
@@ -218,28 +295,49 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 ),
                 IconButton(
                   onPressed: () => setState(() => quantity++),
+                  visualDensity: VisualDensity.compact,
                   icon: const Icon(
                     Icons.add_circle_outline,
                     color: kAccentColor,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 52,
+                  height: 48,
+                  child: Tooltip(
+                    message: 'Tambah ke Keranjang',
+                    child: OutlinedButton(
+                      onPressed: isAddingToCart ? null : _addToCart,
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: kAccentColor,
+                        side: const BorderSide(color: kAccentColor),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: isAddingToCart
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: kAccentColor,
+                              ),
+                            )
+                          : const Icon(Icons.add_shopping_cart_outlined),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: isBuying ? null : _buyProduct,
-                    child: isBuying
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: kBgColor,
-                            ),
-                          )
-                        : const Text(
-                            'Beli Sekarang',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
+                    onPressed: _goToCheckout,
+                    child: const Text(
+                      'Beli Sekarang',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
               ],

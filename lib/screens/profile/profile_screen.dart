@@ -13,8 +13,9 @@ import '../auth/register_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../orders/order_history_screen.dart';
 import 'edit_profile_screen.dart';
+import 'photo_crop_screen.dart';
 
-enum _ProfilePhotoAction { gallery, camera, remove }
+enum _ProfilePhotoAction { edit, remove }
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -109,8 +110,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _showPhotoOptions() async {
+  Future<void> _onAvatarEditPressed() async {
     if (user == null) return;
+
+    if (user!.image.isEmpty) {
+      await _pickAndUpdatePhoto();
+      return;
+    }
 
     final action = await showModalBottomSheet<_ProfilePhotoAction>(
       context: context,
@@ -126,26 +132,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               ListTile(
                 leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Pilih dari Galeri'),
-                onTap: () => Navigator.pop(ctx, _ProfilePhotoAction.gallery),
+                title: const Text('Edit Foto'),
+                onTap: () => Navigator.pop(ctx, _ProfilePhotoAction.edit),
               ),
               ListTile(
-                leading: const Icon(Icons.camera_alt_outlined),
-                title: const Text('Ambil dengan Kamera'),
-                onTap: () => Navigator.pop(ctx, _ProfilePhotoAction.camera),
-              ),
-              if (user!.image.isNotEmpty)
-                ListTile(
-                  leading: const Icon(
-                    Icons.delete_outline,
-                    color: kDangerColor,
-                  ),
-                  title: const Text(
-                    'Hapus Foto Profil',
-                    style: TextStyle(color: kDangerColor),
-                  ),
-                  onTap: () => Navigator.pop(ctx, _ProfilePhotoAction.remove),
+                leading: const Icon(
+                  Icons.delete_outline,
+                  color: kDangerColor,
                 ),
+                title: const Text(
+                  'Hapus Foto',
+                  style: TextStyle(color: kDangerColor),
+                ),
+                onTap: () => Navigator.pop(ctx, _ProfilePhotoAction.remove),
+              ),
             ],
           ),
         ),
@@ -158,34 +158,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
 
-    final source = action == _ProfilePhotoAction.camera
-        ? ImageSource.camera
-        : ImageSource.gallery;
-    await _pickAndUpdatePhoto(source);
+    await _pickAndUpdatePhoto();
   }
 
-  Future<void> _pickAndUpdatePhoto(ImageSource source) async {
+  Future<void> _pickAndUpdatePhoto() async {
     try {
       final picked = await _imagePicker.pickImage(
-        source: source,
-        imageQuality: 75,
-        maxWidth: 1000,
-        maxHeight: 1000,
+        source: ImageSource.gallery,
+        imageQuality: 90,
+        maxWidth: 1600,
+        maxHeight: 1600,
       );
       if (picked == null || user == null) return;
 
       final bytes = await picked.readAsBytes();
       if (!mounted) return;
 
-      final confirmed = await _confirmPhotoChange(bytes);
+      final croppedBytes = await Navigator.push<Uint8List>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PhotoCropScreen(imageBytes: bytes),
+        ),
+      );
+      if (croppedBytes == null || !mounted) return;
+
+      final confirmed = await _confirmPhotoChange(croppedBytes);
       if (confirmed != true || !mounted) return;
 
       setState(() => isUpdatingPhoto = true);
 
       final updated = await ApiService.uploadAvatar(
         currentUser: user!,
-        imageBytes: bytes,
-        imageName: picked.name,
+        imageBytes: croppedBytes,
+        imageName: 'avatar.png',
       );
       if (!mounted) return;
       setState(() => user = updated);
@@ -215,14 +220,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Image.memory(
-                bytes,
-                width: 220,
-                height: 180,
-                fit: BoxFit.cover,
+            Container(
+              width: 140,
+              height: 140,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: kAccentColor, width: 2),
               ),
+              clipBehavior: Clip.antiAlias,
+              child: Image.memory(bytes, fit: BoxFit.cover),
             ),
             const SizedBox(height: 16),
             const Text(
@@ -506,28 +512,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Positioned(
                       right: 0,
                       bottom: 0,
-                      child: Material(
-                        color: kAccentColor,
-                        shape: const CircleBorder(),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: isUpdatingPhoto ? null : _showPhotoOptions,
-                          child: SizedBox(
-                            width: 36,
-                            height: 36,
-                            child: isUpdatingPhoto
-                                ? const Padding(
-                                    padding: EdgeInsets.all(9),
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
+                      child: Tooltip(
+                        message: 'Edit Foto Profil',
+                        child: Material(
+                          color: kAccentColor,
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: isUpdatingPhoto
+                                ? null
+                                : _onAvatarEditPressed,
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: isUpdatingPhoto
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(9),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: kBgColor,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.edit_outlined,
+                                      size: 18,
                                       color: kBgColor,
                                     ),
-                                  )
-                                : const Icon(
-                                    Icons.camera_alt_outlined,
-                                    size: 18,
-                                    color: kBgColor,
-                                  ),
+                            ),
                           ),
                         ),
                       ),

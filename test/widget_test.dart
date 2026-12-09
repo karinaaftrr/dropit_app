@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dropit_app/main.dart';
 import 'package:dropit_app/models/activity_history.dart';
 import 'package:dropit_app/models/category.dart';
@@ -8,6 +10,9 @@ import 'package:dropit_app/screens/auth/login_screen.dart';
 import 'package:dropit_app/screens/auth/onboarding_screen.dart';
 import 'package:dropit_app/screens/auth/splash_screen.dart';
 import 'package:dropit_app/screens/dashboard/dashboard_screen.dart';
+import 'package:dropit_app/screens/orders/checkout_screen.dart';
+import 'package:dropit_app/screens/products/product_detail_screen.dart';
+import 'package:dropit_app/screens/profile/photo_crop_screen.dart';
 import 'package:dropit_app/screens/profile/profile_screen.dart';
 import 'package:dropit_app/widgets/mola_network_image.dart';
 import 'package:flutter/material.dart';
@@ -37,6 +42,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ProfileScreen), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_back_ios_new), findsOneWidget);
       expect(find.text('Belum Masuk Akun'), findsOneWidget);
 
       await tester.tap(find.text('Masuk'));
@@ -256,4 +262,52 @@ void main() {
     expect(find.byType(SvgPicture), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
   });
+
+  testWidgets('PhotoCropScreen renders interactive crop controls', (
+    WidgetTester tester,
+  ) async {
+    final samplePng = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(home: PhotoCropScreen(imageBytes: samplePng)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Atur & Crop Foto'), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.byTooltip('Putar 90°'), findsOneWidget);
+    expect(find.text('Gunakan Foto'), findsOneWidget);
+  });
+
+  testWidgets(
+    'ProductDetailScreen shows cart icon button and Beli Sekarang opens CheckoutScreen',
+    (WidgetTester tester) async {
+      final sampleProduct = Product(
+        id: 1,
+        title: 'Langganan Weverse BTS',
+        sku: 'TK-BTS-001',
+        description: 'Langganan akun weverse berlaku selamanya',
+        price: 1000000000,
+        stock: 5,
+        category: 'Elektronik',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: ProductDetailScreen(product: sampleProduct)),
+      );
+      await tester.pump();
+
+      expect(find.byTooltip('Tambah ke Keranjang'), findsOneWidget);
+      expect(find.text('Beli Sekarang'), findsOneWidget);
+
+      await tester.tap(find.text('Beli Sekarang'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CheckoutScreen), findsOneWidget);
+      expect(find.text('Halaman Checkout'), findsOneWidget);
+    },
+  );
 }
