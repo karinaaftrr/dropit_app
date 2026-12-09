@@ -33,6 +33,10 @@ class DropItApp extends StatelessWidget {
           backgroundColor: kBgColor,
           elevation: 0,
         ),
+        actionIconTheme: ActionIconThemeData(
+          backButtonIconBuilder: (BuildContext context) =>
+              const Icon(Icons.arrow_back_ios_new, size: 20),
+        ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: kCardColor,
