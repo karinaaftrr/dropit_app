@@ -19,4 +19,13 @@ class ActivityHistory {
       createdAt: (json['created_at'] ?? '').toString(),
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'activity': activity,
+      'description': description,
+      'created_at': createdAt,
+    };
+  }
 }

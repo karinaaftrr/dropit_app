@@ -126,6 +126,7 @@ class ApiService {
         token: token,
         password: password,
       );
+      await recordSuccessfulLogin(userId: user.id);
       return user;
     }
 
@@ -909,6 +910,48 @@ class ApiService {
     );
   }
 
+  static String _localLoginHistoryKey(int userId) =>
+      'local_login_history_$userId';
+
+  /// Membaca riwayat login yang tersimpan di perangkat untuk satu akun.
+  static Future<List<ActivityHistory>> getLocalLoginHistories({
+    required int userId,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_localLoginHistoryKey(userId));
+    if (raw == null || raw.isEmpty) return [];
+
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) {
+      throw const FormatException('Format riwayat login lokal tidak valid');
+    }
+
+    return decoded
+        .whereType<Map<String, dynamic>>()
+        .map(ActivityHistory.fromJson)
+        .toList();
+  }
+
+  /// Mencatat login berhasil secara lokal setelah autentikasi sukses.
+  static Future<void> recordSuccessfulLogin({required int userId}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final history = await getLocalLoginHistories(userId: userId);
+    final now = DateTime.now().toUtc();
+    history.insert(
+      0,
+      ActivityHistory(
+        id: -now.microsecondsSinceEpoch,
+        activity: 'login',
+        description: 'Login berhasil',
+        createdAt: now.toIso8601String(),
+      ),
+    );
+    await prefs.setString(
+      _localLoginHistoryKey(userId),
+      jsonEncode(history.map((item) => item.toJson()).toList()),
+    );
+  }
+
   /// Mengambil riwayat aktivitas pengguna melalui GET /histories.
   static Future<List<ActivityHistory>> getHistories() async {
     final token = await getToken();
@@ -947,6 +990,16 @@ class ApiService {
       }
       page++;
     } while (page <= lastPage && page <= 5);
+
+    final userId = await getUserId();
+    all.addAll(await getLocalLoginHistories(userId: userId));
+    all.sort((first, second) {
+      final firstDate = DateTime.tryParse(first.createdAt);
+      final secondDate = DateTime.tryParse(second.createdAt);
+      if (firstDate == null) return secondDate == null ? 0 : 1;
+      if (secondDate == null) return -1;
+      return secondDate.compareTo(firstDate);
+    });
 
     return all;
   }
