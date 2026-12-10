@@ -14,6 +14,7 @@ import 'package:dropit_app/screens/orders/checkout_screen.dart';
 import 'package:dropit_app/screens/products/product_detail_screen.dart';
 import 'package:dropit_app/screens/profile/photo_crop_screen.dart';
 import 'package:dropit_app/screens/profile/profile_screen.dart';
+import 'package:dropit_app/services/api_service.dart';
 import 'package:dropit_app/widgets/mola_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -105,6 +106,34 @@ void main() {
       'Jl. Melati No. 10, Jakarta, DKI Jakarta, 12345',
     );
   });
+
+  test(
+    'Successful login history is stored per user and survives logout',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+
+      await ApiService.recordSuccessfulLogin(userId: 14);
+      await ApiService.recordSuccessfulLogin(userId: 14);
+      await ApiService.recordSuccessfulLogin(userId: 21);
+
+      final userHistory = await ApiService.getLocalLoginHistories(userId: 14);
+      final otherUserHistory = await ApiService.getLocalLoginHistories(
+        userId: 21,
+      );
+
+      expect(userHistory, hasLength(2));
+      expect(userHistory.map((item) => item.activity), everyElement('login'));
+      expect(
+        userHistory.map((item) => item.description),
+        everyElement('Login berhasil'),
+      );
+      expect(otherUserHistory, hasLength(1));
+
+      await ApiService.logout();
+
+      expect(await ApiService.getLocalLoginHistories(userId: 14), hasLength(2));
+    },
+  );
 
   test('Product.fromJson parses Mola API product payload', () {
     final product = Product.fromJson({
@@ -283,7 +312,7 @@ void main() {
   });
 
   testWidgets(
-    'ProductDetailScreen shows cart icon button and Beli Sekarang opens CheckoutScreen',
+    'ProductDetailScreen limits quantity to stock and opens CheckoutScreen',
     (WidgetTester tester) async {
       final sampleProduct = Product(
         id: 1,
@@ -302,6 +331,23 @@ void main() {
 
       expect(find.byTooltip('Tambah ke Keranjang'), findsOneWidget);
       expect(find.text('Beli Sekarang'), findsOneWidget);
+
+      final increaseButton = find.byIcon(Icons.add_circle_outline);
+      for (var i = 0; i < sampleProduct.stock - 1; i++) {
+        await tester.tap(increaseButton);
+        await tester.pump();
+      }
+
+      expect(find.text('${sampleProduct.stock}'), findsOneWidget);
+      await tester.tap(increaseButton);
+      await tester.pump();
+      expect(find.text('${sampleProduct.stock}'), findsOneWidget);
+      expect(
+        find.text(
+          'Jumlah maksimal untuk produk ini adalah ${sampleProduct.stock}.',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Beli Sekarang'));
       await tester.pumpAndSettle();

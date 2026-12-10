@@ -186,6 +186,29 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     );
   }
 
+  void _increaseQuantity() {
+    if (product.stock <= 0) {
+      _showStockLimitMessage('Stok produk ini sedang habis.');
+      return;
+    }
+    if (quantity >= product.stock) {
+      _showStockLimitMessage(
+        'Jumlah maksimal untuk produk ini adalah ${product.stock}.',
+      );
+      return;
+    }
+    setState(() => quantity++);
+  }
+
+  void _showStockLimitMessage(String message) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: kDangerColor),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -294,12 +317,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => setState(() => quantity++),
+                  onPressed: _increaseQuantity,
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(
-                    Icons.add_circle_outline,
-                    color: kAccentColor,
-                  ),
+                  icon: const Icon(Icons.add_circle_outline),
+                  color: product.stock > 0 && quantity < product.stock
+                      ? kAccentColor
+                      : Colors.grey,
+                  tooltip: quantity >= product.stock
+                      ? 'Stok maksimal'
+                      : 'Tambah jumlah',
                 ),
                 const SizedBox(width: 8),
                 SizedBox(
