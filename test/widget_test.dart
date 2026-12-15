@@ -5,12 +5,17 @@ import 'package:dropit_app/models/activity_history.dart';
 import 'package:dropit_app/models/category.dart';
 import 'package:dropit_app/models/order.dart';
 import 'package:dropit_app/models/product.dart';
+import 'package:dropit_app/models/purchase_transaction.dart';
 import 'package:dropit_app/models/user.dart';
+import 'package:dropit_app/screens/admin/admin_activity_screen.dart';
+import 'package:dropit_app/screens/admin/admin_dashboard_view.dart';
+import 'package:dropit_app/screens/admin/admin_users_screen.dart';
 import 'package:dropit_app/screens/auth/login_screen.dart';
 import 'package:dropit_app/screens/auth/onboarding_screen.dart';
 import 'package:dropit_app/screens/auth/splash_screen.dart';
 import 'package:dropit_app/screens/dashboard/dashboard_screen.dart';
 import 'package:dropit_app/screens/orders/checkout_screen.dart';
+import 'package:dropit_app/screens/orders/purchase_detail_screen.dart';
 import 'package:dropit_app/screens/products/product_detail_screen.dart';
 import 'package:dropit_app/screens/profile/photo_crop_screen.dart';
 import 'package:dropit_app/screens/profile/profile_screen.dart';
@@ -198,7 +203,7 @@ void main() {
     expect(history.description, 'User login');
   });
 
-  testWidgets('DashboardScreen displays admin controls and opens profile', (
+  testWidgets('DashboardScreen displays admin panel and opens profile', (
     WidgetTester tester,
   ) async {
     final sampleAdmin = User(
@@ -226,12 +231,29 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byType(AdminDashboardView), findsOneWidget);
     expect(find.text('Halo, Admin!'), findsOneWidget);
     expect(find.text('ADMIN'), findsOneWidget);
+    expect(find.text('MENU ADMIN'), findsOneWidget);
+    expect(find.text('Ringkasan'), findsOneWidget);
     expect(find.text('Kelola Produk'), findsOneWidget);
     expect(find.text('Kelola Kategori'), findsOneWidget);
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Riwayat Aktivitas'), findsOneWidget);
+    expect(find.text('Pengguna'), findsOneWidget);
+    expect(find.text('Pengguna Saat Ini'), findsOneWidget);
+    expect(find.text('Pembelian QRIS'), findsOneWidget);
+    expect(find.text('Aksi Cepat Admin'), findsNothing);
+    expect(find.text('Tambah Produk'), findsNothing);
+    expect(find.text('Tambah Kategori'), findsNothing);
+
+    await tester.tap(find.byTooltip('Lihat Katalog Toko'));
+    await tester.pumpAndSettle();
+    expect(find.text('TOKO'), findsOneWidget);
     expect(find.textContaining('Katalog Produk'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Kembali ke Panel Admin'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AdminDashboardView), findsOneWidget);
 
     await tester.tap(find.byTooltip('Profil'));
     await tester.pumpAndSettle();
@@ -264,6 +286,7 @@ void main() {
 
     expect(find.text('Halo, Budi!'), findsOneWidget);
     expect(find.text('ADMIN'), findsNothing);
+    expect(find.byType(AdminDashboardView), findsNothing);
     expect(find.text('Kelola Produk'), findsNothing);
     expect(find.text('Kelola Kategori'), findsNothing);
   });
@@ -312,7 +335,7 @@ void main() {
   });
 
   testWidgets(
-    'ProductDetailScreen limits quantity to stock and opens CheckoutScreen',
+    'ProductDetailScreen limits quantity to stock and opens CheckoutScreen QRIS',
     (WidgetTester tester) async {
       final sampleProduct = Product(
         id: 1,
@@ -353,7 +376,272 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(CheckoutScreen), findsOneWidget);
-      expect(find.text('Halaman Checkout'), findsOneWidget);
+      expect(find.text('Checkout QRIS'), findsOneWidget);
+      expect(find.text('Pembayaran QRIS'), findsOneWidget);
+      expect(find.text('DROPIT STORE'), findsOneWidget);
+    },
+  );
+
+  test(
+    'QRIS purchase and user tracking persist across logout for admin monitoring',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+
+      final customer = User(
+        id: 14,
+        username: 'budi_santoso',
+        email: 'budi@example.com',
+        firstName: 'Budi',
+        lastName: 'Santoso',
+        image: '',
+        role: 'customer',
+      );
+
+      await ApiService.upsertTrackedUser(customer, incrementLogin: true);
+      await ApiService.recordSuccessfulLogin(userId: 14, user: customer);
+
+      final tx = await ApiService.completeQrisPurchase(
+        buyerOverride: customer,
+        note: 'Packing aman',
+        items: const [
+          PurchaseItem(
+            productId: 10,
+            productTitle: 'Keyboard Mekanik',
+            sku: 'KB-01',
+            category: 'Elektronik',
+            unitPrice: 450000,
+            quantity: 2,
+          ),
+        ],
+      );
+
+      expect(tx.paymentMethod, 'QRIS');
+      expect(tx.paymentStatus, 'Lunas');
+      expect(tx.username, 'budi_santoso');
+      expect(tx.totalQuantity, 2);
+      expect(tx.totalAmount, 900000);
+
+      await ApiService.logout();
+
+      final trackedUsers = await ApiService.getTrackedUsers();
+      expect(trackedUsers, hasLength(1));
+      expect(trackedUsers.first.username, 'budi_santoso');
+      expect(trackedUsers.first.loginCount, 1);
+
+      final txs = await ApiService.getAllPurchaseTransactions();
+      expect(txs, hasLength(1));
+      expect(txs.first.id, tx.id);
+
+      final feed = await ApiService.getAdminActivityFeed();
+      expect(feed, hasLength(2));
+      expect(feed.first.isPurchase, isTrue);
+      expect(feed.first.username, 'budi_santoso');
+      expect(feed.first.transactionId, tx.id);
+      expect(feed.last.isLogin, isTrue);
+      expect(feed.last.username, 'budi_santoso');
+    },
+  );
+
+  testWidgets(
+    'CheckoutScreen completes QRIS payment and shows PurchaseDetailScreen',
+    (WidgetTester tester) async {
+      final customer = User(
+        id: 22,
+        username: 'rani_putri',
+        email: 'rani@example.com',
+        firstName: 'Rani',
+        lastName: 'Putri',
+        image: '',
+        role: 'customer',
+      );
+
+      SharedPreferences.setMockInitialValues({
+        'access_token': '2|ranitoken',
+        'user_id': 22,
+        'user_role': 'customer',
+        'cached_user': jsonEncode(customer.toJson()),
+      });
+
+      final product = Product(
+        id: 7,
+        title: 'Headphone Wireless Pro',
+        sku: 'HP-WRL-07',
+        description: 'Audio jernih',
+        price: 350000,
+        stock: 8,
+        category: 'Elektronik',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: CheckoutScreen(product: product, quantity: 3)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('@rani_putri'), findsOneWidget);
+      expect(find.text('3 produk • Rp1.050.000'), findsOneWidget);
+
+      await tester.tap(find.text('Bayar QRIS'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PurchaseDetailScreen), findsOneWidget);
+      expect(find.text('Pembayaran QRIS Berhasil'), findsOneWidget);
+      expect(find.text('@rani_putri'), findsNWidgets(2));
+      expect(find.text('Headphone Wireless Pro'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('3 produk'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('3 produk'), findsOneWidget);
+      expect(find.text('Rp1.050.000'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'AdminDashboardView displays users count, login & QRIS activity, and opens PurchaseDetailScreen',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({
+        'access_token': '1|admintoken',
+        'user_id': 1,
+        'user_role': 'admin',
+      });
+
+      final customer1 = User(
+        id: 14,
+        username: 'budi_santoso',
+        email: 'budi@example.com',
+        firstName: 'Budi',
+        lastName: 'Santoso',
+        image: '',
+        role: 'customer',
+      );
+      final customer2 = User(
+        id: 15,
+        username: 'siti_aminah',
+        email: 'siti@example.com',
+        firstName: 'Siti',
+        lastName: 'Aminah',
+        image: '',
+        role: 'customer',
+      );
+      final admin = User(
+        id: 1,
+        username: 'admin',
+        email: 'admin@tokodemo.test',
+        firstName: 'Admin',
+        lastName: 'Toko',
+        image: '',
+        role: 'admin',
+      );
+
+      await ApiService.upsertTrackedUser(customer1, incrementLogin: true);
+      await ApiService.recordSuccessfulLogin(userId: 14, user: customer1);
+      await ApiService.upsertTrackedUser(customer2, incrementLogin: true);
+      await ApiService.completeQrisPurchase(
+        buyerOverride: customer2,
+        items: const [
+          PurchaseItem(
+            productId: 99,
+            productTitle: 'Mouse Gaming RGB',
+            sku: 'MS-RGB-99',
+            category: 'Aksesoris',
+            unitPrice: 250000,
+            quantity: 2,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: DashboardScreen(initialUser: admin)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('2 Customer • 1 Admin'), findsOneWidget);
+
+      await tester.tap(find.text('Riwayat Aktivitas'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminActivityScreen), findsOneWidget);
+      expect(find.text('@siti_aminah'), findsOneWidget);
+      expect(find.text('@budi_santoso'), findsOneWidget);
+
+      await tester.tap(find.text('@siti_aminah'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PurchaseDetailScreen), findsOneWidget);
+      expect(find.text('Mouse Gaming RGB'), findsOneWidget);
+      expect(find.text('@siti_aminah'), findsNWidgets(2));
+
+      await tester.scrollUntilVisible(
+        find.text('Kembali'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Kembali'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pengguna'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminUsersScreen), findsOneWidget);
+      expect(find.text('3 Pengguna'), findsOneWidget);
+      expect(find.text('Siti Aminah'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Budi Santoso'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(AdminUsersScreen),
+              matching: find.byType(Scrollable),
+            )
+            .last,
+      );
+      expect(find.text('Budi Santoso'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AdminDashboardView uses Drawer sidebar on narrow mobile screens',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      SharedPreferences.setMockInitialValues({
+        'access_token': '1|admintoken',
+        'user_id': 1,
+        'user_role': 'admin',
+      });
+
+      final admin = User(
+        id: 1,
+        username: 'admin',
+        email: 'admin@tokodemo.test',
+        firstName: 'Admin',
+        lastName: 'Toko',
+        image: '',
+        role: 'admin',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(home: DashboardScreen(initialUser: admin)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('MENU ADMIN'), findsNothing);
+      final drawerButton = find.byTooltip('Open navigation menu');
+      expect(drawerButton, findsOneWidget);
+
+      await tester.tap(drawerButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('MENU ADMIN'), findsOneWidget);
+      await tester.tap(find.text('Pengguna'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AdminUsersScreen), findsOneWidget);
+      expect(find.text('Banyak Pengguna Saat Ini'), findsOneWidget);
     },
   );
 }

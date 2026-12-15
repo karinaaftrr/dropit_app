@@ -6,6 +6,8 @@ import '../../models/order.dart';
 import '../../services/api_service.dart';
 import '../../widgets/mola_network_image.dart';
 import '../auth/login_screen.dart';
+import 'checkout_screen.dart';
+import 'purchase_detail_screen.dart';
 
 class OrderHistoryScreen extends StatefulWidget {
   const OrderHistoryScreen({super.key});
@@ -17,6 +19,7 @@ class OrderHistoryScreen extends StatefulWidget {
 class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   List<Order> cartItems = [];
   List<ActivityHistory> histories = [];
+  String _historyFilter = 'all';
   bool isLoading = true;
   bool isGuest = false;
   String? errorMessage;
@@ -161,6 +164,22 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
           backgroundColor: kDangerColor,
         ),
       );
+    }
+  }
+
+  Future<void> _checkoutCart() async {
+    if (cartItems.isEmpty) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CheckoutScreen(
+          cartItems: cartItems,
+          clearCartOnSuccess: true,
+        ),
+      ),
+    );
+    if (mounted) {
+      await _loadData();
     }
   }
 
@@ -317,28 +336,63 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
           ),
         ),
         Container(
-          padding: const EdgeInsets.all(16),
-          color: kCardColor,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Total Belanja',
-                style: TextStyle(color: Colors.grey),
-              ),
-              Text(
-                Order.formatRupiah(_totalBelanja()),
-                style: const TextStyle(
-                  color: kAccentColor,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          decoration: const BoxDecoration(
+            color: kCardColor,
+            border: Border(top: BorderSide(color: Color(0xFF232836))),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Total Belanja',
+                        style: TextStyle(color: Colors.grey, fontSize: 12),
+                      ),
+                      Text(
+                        Order.formatRupiah(_totalBelanja()),
+                        style: const TextStyle(
+                          color: kAccentColor,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _checkoutCart,
+                    icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                    label: const Text(
+                      'Checkout QRIS',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
     );
+  }
+
+  List<ActivityHistory> get _filteredHistories {
+    switch (_historyFilter) {
+      case 'purchase':
+        return histories.where((item) => item.isPurchase).toList();
+      case 'login':
+        return histories.where((item) => item.isLogin).toList();
+      default:
+        return histories;
+    }
   }
 
   Widget _buildHistoriesTab() {
@@ -360,60 +414,197 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       );
     }
 
-    return RefreshIndicator(
-      color: kAccentColor,
-      onRefresh: _loadData,
-      child: ListView.separated(
-        padding: const EdgeInsets.all(16),
-        itemCount: histories.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final item = histories[index];
-          return Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: kCardColor,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.history, color: kAccentColor, size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.activity.toUpperCase(),
-                        style: const TextStyle(
-                          color: kAccentColor,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
+    final filtered = _filteredHistories;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            children: [
+              _buildFilterChip('Semua', 'all'),
+              const SizedBox(width: 8),
+              _buildFilterChip('Pembelian', 'purchase'),
+              const SizedBox(width: 8),
+              _buildFilterChip('Login', 'login'),
+            ],
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? RefreshIndicator(
+                  color: kAccentColor,
+                  onRefresh: _loadData,
+                  child: ListView(
+                    children: const [
+                      SizedBox(height: 130),
+                      Center(
+                        child: Text(
+                          'Tidak ada aktivitas untuk filter ini',
+                          style: TextStyle(color: Colors.grey),
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.description,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                      if (item.createdAt.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          _formatDate(item.createdAt),
-                          style: const TextStyle(
-                            color: Colors.grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
                     ],
                   ),
+                )
+              : RefreshIndicator(
+                  color: kAccentColor,
+                  onRefresh: _loadData,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) =>
+                        _buildHistoryCard(filtered[index]),
+                  ),
                 ),
-              ],
-            ),
-          );
-        },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilterChip(String label, String value) {
+    final active = _historyFilter == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: active,
+      selectedColor: kAccentColor,
+      labelStyle: TextStyle(
+        color: active ? kBgColor : Colors.white70,
+        fontWeight: FontWeight.w600,
+        fontSize: 12,
+      ),
+      onSelected: (_) => setState(() => _historyFilter = value),
+    );
+  }
+
+  Widget _buildHistoryCard(ActivityHistory item) {
+    final isPurchase = item.isPurchase;
+    final isLogin = item.isLogin;
+
+    final badgeLabel = isPurchase
+        ? 'PEMBELIAN • QRIS'
+        : (isLogin ? 'LOGIN' : item.activity.toUpperCase());
+    final iconData = isPurchase
+        ? Icons.qr_code_2_rounded
+        : (isLogin ? Icons.login_rounded : Icons.history);
+    final accent = isLogin ? const Color(0xFF38BDF8) : kAccentColor;
+
+    return Material(
+      color: kCardColor,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: isPurchase
+            ? () => PurchaseDetailScreen.openFromActivity(context, item)
+            : null,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: isPurchase
+                ? Border.all(color: kAccentColor.withValues(alpha: 0.3))
+                : null,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(iconData, color: accent, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badgeLabel,
+                            style: TextStyle(
+                              color: accent,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        if (item.username.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              '@${item.username}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      item.description,
+                      style: const TextStyle(fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        if (item.createdAt.isNotEmpty)
+                          Text(
+                            _formatDate(item.createdAt),
+                            style: const TextStyle(
+                              color: Colors.grey,
+                              fontSize: 12,
+                            ),
+                          ),
+                        if (isPurchase)
+                          const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Detail Pembelian',
+                                style: TextStyle(
+                                  color: kAccentColor,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              SizedBox(width: 2),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 16,
+                                color: kAccentColor,
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
