@@ -556,6 +556,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                if (activeUser.username.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '@${activeUser.username}',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Text(
                   activeUser.email,
@@ -645,6 +656,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _sectionCard(
             title: 'Detail Akun',
             children: [
+              _infoRow(
+                'Username',
+                activeUser.username.isEmpty ? '-' : '@${activeUser.username}',
+              ),
+              const Divider(height: 22),
               _infoRow('ID Pengguna', '#${activeUser.id}'),
               const Divider(height: 22),
               _infoRow('Role', activeUser.role),

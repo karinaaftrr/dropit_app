@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../main.dart';
 import '../../models/user.dart';
-import '../admin/admin_categories_screen.dart';
-import '../admin/admin_products_screen.dart';
+import '../../services/api_service.dart';
+import '../admin/admin_dashboard_view.dart';
 import '../orders/order_history_screen.dart';
 import '../products/product_list_screen.dart';
 import '../profile/profile_screen.dart';
@@ -19,6 +19,16 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final ValueNotifier<int> _catalogRefreshTrigger = ValueNotifier<int>(0);
+  bool _previewStorefront = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = widget.initialUser;
+    if (user != null && !user.isAdmin) {
+      ApiService.upsertTrackedUser(user, incrementLogin: false);
+    }
+  }
 
   @override
   void dispose() {
@@ -40,26 +50,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Future<void> _openAdminProducts() async {
-    final changed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const AdminProductsScreen()),
-    );
-    if (changed == true && mounted) {
-      _catalogRefreshTrigger.value++;
-    }
-  }
-
-  Future<void> _openAdminCategories() async {
-    final changed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const AdminCategoriesScreen()),
-    );
-    if (changed == true && mounted) {
-      _catalogRefreshTrigger.value++;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final user = widget.initialUser;
@@ -68,21 +58,70 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : (user?.username.isNotEmpty == true ? user!.username : user?.email);
     final isAdmin = user?.isAdmin == true;
 
+    if (isAdmin && !_previewStorefront) {
+      return AdminDashboardView(
+        user: user!,
+        catalogRefreshTrigger: _catalogRefreshTrigger,
+        onPreviewStorefront: () => setState(() => _previewStorefront = true),
+        onOpenProfile: _openProfile,
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
-        title: const Row(
-          children: [
-            Text('DropIT', style: TextStyle(fontWeight: FontWeight.bold)),
-            Text(
-              '.',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: kAccentColor,
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'DropIT',
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
-            ),
-          ],
+              const Text(
+                '.',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: kAccentColor,
+                ),
+              ),
+              if (isAdmin) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: kAccentColor.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: kAccentColor.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: const Text(
+                    'TOKO',
+                    style: TextStyle(
+                      color: kAccentColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
         actions: [
+          if (isAdmin)
+            IconButton(
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              tooltip: 'Kembali ke Panel Admin',
+              onPressed: () {
+                setState(() => _previewStorefront = false);
+              },
+            ),
           IconButton(
             icon: const Icon(Icons.shopping_cart_outlined),
             tooltip: 'Keranjang',
@@ -100,44 +139,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    greetingName == null || greetingName.isEmpty
-                        ? 'Halo!'
-                        : 'Halo, $greetingName!',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                if (isAdmin) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: kAccentColor.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: kAccentColor.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    child: const Text(
-                      'ADMIN',
-                      style: TextStyle(
-                        color: kAccentColor,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+            child: Text(
+              greetingName == null || greetingName.isEmpty
+                  ? 'Halo!'
+                  : 'Halo, $greetingName!',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           const Padding(
@@ -147,47 +156,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               style: TextStyle(color: Colors.grey),
             ),
           ),
-          if (isAdmin)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _openAdminProducts,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: kAccentColor,
-                        side: BorderSide(
-                          color: kAccentColor.withValues(alpha: 0.6),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                      label: const Text('Kelola Produk'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _openAdminCategories,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: kAccentColor,
-                        side: BorderSide(
-                          color: kAccentColor.withValues(alpha: 0.6),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(Icons.category_outlined, size: 18),
-                      label: const Text('Kelola Kategori'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           Expanded(
             child: ProductListScreen(
               embedded: true,

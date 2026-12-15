@@ -8,6 +8,8 @@ import '../models/activity_history.dart';
 import '../models/category.dart';
 import '../models/order.dart';
 import '../models/product.dart';
+import '../models/purchase_transaction.dart';
+import '../models/tracked_user.dart';
 import '../models/user.dart';
 
 class ApiService {
@@ -42,6 +44,19 @@ class ApiService {
   static Future<String> getUserRole() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('user_role') ?? 'customer';
+  }
+
+  static Future<User?> getCachedUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('cached_user');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return User.fromJson(Map<String, dynamic>.from(decoded));
+      }
+    } catch (_) {}
+    return null;
   }
 
   static Future<void> _saveUserSession(
@@ -126,7 +141,8 @@ class ApiService {
         token: token,
         password: password,
       );
-      await recordSuccessfulLogin(userId: user.id);
+      await upsertTrackedUser(user, incrementLogin: true);
+      await recordSuccessfulLogin(userId: user.id, user: user);
       return user;
     }
 
@@ -157,6 +173,24 @@ class ApiService {
     if (response.statusCode != 200 && response.statusCode != 201) {
       throw Exception(_extractErrorMessage(response, 'Registrasi gagal'));
     }
+
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        final payload = decoded['data'] is Map<String, dynamic>
+            ? decoded['data'] as Map<String, dynamic>
+            : decoded;
+        final userJson = payload['user'] is Map<String, dynamic>
+            ? payload['user'] as Map<String, dynamic>
+            : payload;
+        final registered = User.fromJson(userJson);
+        if (registered.email.isNotEmpty) {
+          await upsertTrackedUser(registered, incrementLogin: false);
+        }
+      }
+    } catch (_) {
+      // Tetap lanjut jika respons registrasi server tidak menyertakan payload user.
+    }
   }
 
   /// Mengambil data profil pengguna aktif melalui GET /profile.
@@ -178,6 +212,7 @@ class ApiService {
 
       final prefs = await SharedPreferences.getInstance();
       await _saveUserSession(prefs, user);
+      await upsertTrackedUser(user, incrementLogin: false);
       return user;
     }
 
@@ -247,6 +282,7 @@ class ApiService {
       final updated = currentUser.copyWith(image: resolvedUrl);
       final prefs = await SharedPreferences.getInstance();
       await _saveUserSession(prefs, updated);
+      await upsertTrackedUser(updated, incrementLogin: false);
       return updated;
     }
 
@@ -267,6 +303,7 @@ class ApiService {
       final updated = currentUser.copyWith(image: '');
       final prefs = await SharedPreferences.getInstance();
       await _saveUserSession(prefs, updated);
+      await upsertTrackedUser(updated, incrementLogin: false);
       return updated;
     }
 
@@ -336,6 +373,7 @@ class ApiService {
       final updated = User.fromJson(data);
       final prefs = await SharedPreferences.getInstance();
       await _saveUserSession(prefs, updated);
+      await upsertTrackedUser(updated, incrementLogin: false);
       return updated;
     }
 
@@ -910,46 +948,378 @@ class ApiService {
     );
   }
 
+  static const String _knownUsersKey = 'known_users_registry';
+  static const String _purchaseTransactionsKey = 'purchase_transactions';
+  static const String _adminActivityFeedKey = 'admin_activity_feed';
+
   static String _localLoginHistoryKey(int userId) =>
       'local_login_history_$userId';
+
+  static String _localPurchaseHistoryKey(int userId) =>
+      'local_purchase_history_$userId';
+
+  static void _sortHistoriesDescending(List<ActivityHistory> items) {
+    items.sort((first, second) {
+      final firstDate = DateTime.tryParse(first.createdAt);
+      final secondDate = DateTime.tryParse(second.createdAt);
+      if (firstDate == null) return secondDate == null ? 0 : 1;
+      if (secondDate == null) return -1;
+      return secondDate.compareTo(firstDate);
+    });
+  }
+
+  /// Membaca daftar pengguna yang tercatat pernah daftar, login, atau transaksi di aplikasi.
+  static Future<List<TrackedUser>> getTrackedUsers() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_knownUsersKey);
+    if (raw == null || raw.isEmpty) return [];
+
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      final users = decoded
+          .whereType<Map>()
+          .map((e) => TrackedUser.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      users.sort((a, b) {
+        final aDate = DateTime.tryParse(
+          a.lastSeenAt.isNotEmpty ? a.lastSeenAt : a.createdAt,
+        );
+        final bDate = DateTime.tryParse(
+          b.lastSeenAt.isNotEmpty ? b.lastSeenAt : b.createdAt,
+        );
+        if (aDate == null) return bDate == null ? 0 : 1;
+        if (bDate == null) return -1;
+        return bDate.compareTo(aDate);
+      });
+      return users;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Menyimpan atau memperbarui profil pengguna pada daftar pengguna yang terpantau admin.
+  static Future<void> upsertTrackedUser(
+    User user, {
+    bool incrementLogin = false,
+    String? loginTimestamp,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final users = await getTrackedUsers();
+    final now = (loginTimestamp ?? DateTime.now().toUtc().toIso8601String());
+
+    final index = users.indexWhere(
+      (item) =>
+          (user.id > 0 && item.id == user.id) ||
+          (user.email.isNotEmpty &&
+              item.email.toLowerCase() == user.email.toLowerCase()),
+    );
+
+    if (index >= 0) {
+      final existing = users[index];
+      users[index] = TrackedUser(
+        id: user.id > 0 ? user.id : existing.id,
+        username: user.username.isNotEmpty ? user.username : existing.username,
+        fullName: user.fullName.isNotEmpty ? user.fullName : existing.fullName,
+        email: user.email.isNotEmpty ? user.email : existing.email,
+        phone: user.phone != '-' ? user.phone : existing.phone,
+        role: user.role.isNotEmpty ? user.role : existing.role,
+        image: user.image.isNotEmpty ? user.image : existing.image,
+        isActive: user.isActive,
+        lastLoginAt: incrementLogin ? now : existing.lastLoginAt,
+        lastSeenAt: now,
+        loginCount: incrementLogin ? existing.loginCount + 1 : existing.loginCount,
+        createdAt: existing.createdAt.isNotEmpty ? existing.createdAt : now,
+      );
+    } else {
+      users.insert(
+        0,
+        TrackedUser.fromUser(
+          user,
+          lastLoginAt: incrementLogin ? now : '',
+          lastSeenAt: now,
+          loginCount: incrementLogin ? 1 : 0,
+          createdAt: now,
+        ),
+      );
+    }
+
+    await prefs.setString(
+      _knownUsersKey,
+      jsonEncode(users.map((item) => item.toJson()).toList()),
+    );
+  }
+
+  static Future<List<ActivityHistory>> _readActivityList(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(key);
+    if (raw == null || raw.isEmpty) return [];
+
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) {
+      throw const FormatException('Format riwayat aktivitas lokal tidak valid');
+    }
+
+    return decoded
+        .whereType<Map>()
+        .map((e) => ActivityHistory.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  static Future<void> _appendAdminActivity(ActivityHistory entry) async {
+    final prefs = await SharedPreferences.getInstance();
+    List<ActivityHistory> existing;
+    try {
+      existing = await _readActivityList(_adminActivityFeedKey);
+    } catch (_) {
+      existing = [];
+    }
+    existing.insert(0, entry);
+    if (existing.length > 500) {
+      existing = existing.sublist(0, 500);
+    }
+    await prefs.setString(
+      _adminActivityFeedKey,
+      jsonEncode(existing.map((item) => item.toJson()).toList()),
+    );
+  }
+
+  /// Membaca seluruh riwayat aktivitas pengguna (login & pembelian QRIS) untuk admin.
+  static Future<List<ActivityHistory>> getAdminActivityFeed() async {
+    try {
+      final list = await _readActivityList(_adminActivityFeedKey);
+      _sortHistoriesDescending(list);
+      return list;
+    } catch (_) {
+      return [];
+    }
+  }
 
   /// Membaca riwayat login yang tersimpan di perangkat untuk satu akun.
   static Future<List<ActivityHistory>> getLocalLoginHistories({
     required int userId,
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_localLoginHistoryKey(userId));
-    if (raw == null || raw.isEmpty) return [];
+    return _readActivityList(_localLoginHistoryKey(userId));
+  }
 
-    final decoded = jsonDecode(raw);
-    if (decoded is! List) {
-      throw const FormatException('Format riwayat login lokal tidak valid');
+  /// Membaca riwayat pembelian QRIS yang tersimpan di perangkat untuk satu akun.
+  static Future<List<ActivityHistory>> getLocalPurchaseHistories({
+    required int userId,
+  }) async {
+    try {
+      return await _readActivityList(_localPurchaseHistoryKey(userId));
+    } catch (_) {
+      return [];
     }
-
-    return decoded
-        .whereType<Map<String, dynamic>>()
-        .map(ActivityHistory.fromJson)
-        .toList();
   }
 
   /// Mencatat login berhasil secara lokal setelah autentikasi sukses.
-  static Future<void> recordSuccessfulLogin({required int userId}) async {
+  static Future<void> recordSuccessfulLogin({
+    required int userId,
+    User? user,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final history = await getLocalLoginHistories(userId: userId);
     final now = DateTime.now().toUtc();
-    history.insert(
-      0,
-      ActivityHistory(
-        id: -now.microsecondsSinceEpoch,
-        activity: 'login',
-        description: 'Login berhasil',
-        createdAt: now.toIso8601String(),
-      ),
+    final isoNow = now.toIso8601String();
+
+    User? resolvedUser = user;
+    if (resolvedUser == null) {
+      final cached = await getCachedUser();
+      if (cached != null && cached.id == userId) {
+        resolvedUser = cached;
+      }
+    }
+
+    String resolvedUsername = resolvedUser?.username ?? '';
+    String resolvedFullName = resolvedUser?.fullName ?? '';
+    String resolvedRole = resolvedUser?.role ?? '';
+    if (resolvedUsername.isEmpty) {
+      final tracked = await getTrackedUsers();
+      for (final item in tracked) {
+        if (item.id == userId) {
+          resolvedUsername = item.username;
+          resolvedFullName = item.fullName;
+          resolvedRole = item.role;
+          break;
+        }
+      }
+    }
+
+    final entry = ActivityHistory(
+      id: -now.microsecondsSinceEpoch,
+      activity: 'login',
+      description: 'Login berhasil',
+      createdAt: isoNow,
+      userId: userId,
+      username: resolvedUsername,
+      userFullName: resolvedFullName,
+      userRole: resolvedRole,
     );
+
+    history.insert(0, entry);
     await prefs.setString(
       _localLoginHistoryKey(userId),
       jsonEncode(history.map((item) => item.toJson()).toList()),
     );
+    await _appendAdminActivity(entry);
+  }
+
+  /// Mengambil daftar seluruh transaksi pembelian QRIS yang tercatat.
+  static Future<List<PurchaseTransaction>> getAllPurchaseTransactions({
+    int? userId,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_purchaseTransactionsKey);
+    if (raw == null || raw.isEmpty) return [];
+
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return [];
+      var list = decoded
+          .whereType<Map>()
+          .map((e) => PurchaseTransaction.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      if (userId != null) {
+        list = list.where((tx) => tx.userId == userId).toList();
+      }
+      list.sort((a, b) {
+        final aDate = DateTime.tryParse(a.createdAt);
+        final bDate = DateTime.tryParse(b.createdAt);
+        if (aDate == null) return bDate == null ? 0 : 1;
+        if (bDate == null) return -1;
+        return bDate.compareTo(aDate);
+      });
+      return list;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Mengambil detail transaksi pembelian berdasarkan ID transaksi.
+  static Future<PurchaseTransaction?> getPurchaseTransactionById(
+    String transactionId,
+  ) async {
+    final all = await getAllPurchaseTransactions();
+    for (final tx in all) {
+      if (tx.id == transactionId) return tx;
+    }
+    return null;
+  }
+
+  static String generateQrisReference(DateTime utcNow) {
+    final code = (utcNow.microsecondsSinceEpoch % 1000000).toString().padLeft(
+      6,
+      '0',
+    );
+    final month = utcNow.month.toString().padLeft(2, '0');
+    final day = utcNow.day.toString().padLeft(2, '0');
+    return 'QRIS-DROPIT-${utcNow.year}$month$day-$code';
+  }
+
+  /// Menyelesaikan pembelian produk dengan metode pembayaran QRIS dan mencatat riwayat aktivitas.
+  static Future<PurchaseTransaction> completeQrisPurchase({
+    required List<PurchaseItem> items,
+    String note = '',
+    bool clearCartAfter = false,
+    User? buyerOverride,
+  }) async {
+    if (items.isEmpty) {
+      throw Exception('Tidak ada produk yang dipilih untuk dibayar');
+    }
+
+    User? buyer = buyerOverride;
+    if (buyer == null) {
+      final loggedIn = await isLoggedIn();
+      if (!loggedIn) {
+        throw Exception('Silakan masuk akun terlebih dahulu untuk membayar');
+      }
+      buyer = await getCachedUser();
+      buyer ??= await getProfile();
+    }
+
+    final now = DateTime.now().toUtc();
+    final ymd =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+    final suffix = (now.microsecondsSinceEpoch % 1000000).toString().padLeft(
+      6,
+      '0',
+    );
+    final txId = 'TRX-$ymd-$suffix';
+    final qrisRef = generateQrisReference(now);
+
+    final totalQty = items.fold<int>(0, (sum, item) => sum + item.quantity);
+    final totalAmount = items.fold<int>(0, (sum, item) => sum + item.subtotal);
+
+    final tx = PurchaseTransaction(
+      id: txId,
+      userId: buyer.id,
+      username: buyer.username,
+      userFullName: buyer.fullName,
+      userEmail: buyer.email,
+      items: items,
+      totalQuantity: totalQty,
+      totalAmount: totalAmount,
+      paymentMethod: 'QRIS',
+      paymentStatus: 'Lunas',
+      qrisReference: qrisRef,
+      note: note.trim(),
+      createdAt: now.toIso8601String(),
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    final existingTx = await getAllPurchaseTransactions();
+    existingTx.insert(0, tx);
+    await prefs.setString(
+      _purchaseTransactionsKey,
+      jsonEncode(existingTx.map((item) => item.toJson()).toList()),
+    );
+
+    await upsertTrackedUser(buyer, incrementLogin: false);
+
+    final activityEntry = ActivityHistory(
+      id: -now.microsecondsSinceEpoch,
+      activity: 'purchase',
+      description:
+          'Membeli ${tx.primaryProductSummary} ($totalQty produk) • ${tx.totalAmountText} via QRIS',
+      createdAt: tx.createdAt,
+      userId: buyer.id,
+      username: buyer.username,
+      userFullName: buyer.fullName,
+      userRole: buyer.role,
+      transactionId: tx.id,
+      metadata: {
+        'transaction_id': tx.id,
+        'username': buyer.username,
+        'user_full_name': buyer.fullName,
+        'total_quantity': totalQty,
+        'total_amount': totalAmount,
+        'payment_method': 'QRIS',
+      },
+      receipt: {
+        'transaction_id': tx.id,
+        'qris_reference': tx.qrisReference,
+        'payment_status': tx.paymentStatus,
+      },
+    );
+
+    final userPurchases = await getLocalPurchaseHistories(userId: buyer.id);
+    userPurchases.insert(0, activityEntry);
+    await prefs.setString(
+      _localPurchaseHistoryKey(buyer.id),
+      jsonEncode(userPurchases.map((item) => item.toJson()).toList()),
+    );
+    await _appendAdminActivity(activityEntry);
+
+    if (clearCartAfter) {
+      try {
+        await clearCart();
+      } catch (_) {
+        // Pembayaran tetap tercatat meskipun sinkronisasi hapus keranjang gagal.
+      }
+    }
+
+    return tx;
   }
 
   /// Mengambil riwayat aktivitas pengguna melalui GET /histories.
@@ -993,13 +1363,8 @@ class ApiService {
 
     final userId = await getUserId();
     all.addAll(await getLocalLoginHistories(userId: userId));
-    all.sort((first, second) {
-      final firstDate = DateTime.tryParse(first.createdAt);
-      final secondDate = DateTime.tryParse(second.createdAt);
-      if (firstDate == null) return secondDate == null ? 0 : 1;
-      if (secondDate == null) return -1;
-      return secondDate.compareTo(firstDate);
-    });
+    all.addAll(await getLocalPurchaseHistories(userId: userId));
+    _sortHistoriesDescending(all);
 
     return all;
   }
