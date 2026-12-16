@@ -244,7 +244,7 @@ class QrisPaymentCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   const Text(
-                    'Standar Nasional',
+                    'SIMULASI',
                     style: TextStyle(
                       color: Color(0xFF4B5563),
                       fontSize: 11,
@@ -253,7 +253,7 @@ class QrisPaymentCard extends StatelessWidget {
                   ),
                 ],
               ),
-              Container(
+              Flexible(child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: isPaid
@@ -263,6 +263,7 @@ class QrisPaymentCard extends StatelessWidget {
                 ),
                 child: Text(
                   statusText,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: isPaid
                         ? const Color(0xFF166534)
@@ -271,7 +272,7 @@ class QrisPaymentCard extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
+              )),
             ],
           ),
           const SizedBox(height: 14),
@@ -294,6 +295,7 @@ class QrisPaymentCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
+          const Text('QR contoh - tidak dapat dibayar', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
           QrisCodeMatrix(
             payload: '$referenceCode|$nmid|$amountText',
             size: qrSize,
@@ -335,7 +337,7 @@ class QrisPaymentCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           const Text(
-            'Mendukung GoPay, OVO, DANA, ShopeePay, LinkAja & Mobile Banking',
+            'Kode QR demonstrasi. Tidak memproses pembayaran uang sungguhan.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Color(0xFF6B7280), fontSize: 11),
           ),

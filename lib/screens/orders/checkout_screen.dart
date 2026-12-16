@@ -112,6 +112,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     try {
       final tx = await ApiService.completeQrisPurchase(
         items: _items,
+        referenceCode: _qrisReference,
         note: noteController.text,
         clearCartAfter: widget.clearCartOnSuccess,
         buyerOverride: _currentUser,
@@ -448,7 +449,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
                 SizedBox(height: 2),
                 Text(
-                  'Satu-satunya metode pembayaran yang tersedia. Scan kode QRIS di bawah lalu konfirmasi.',
+                  'Tekan Bayar QRIS untuk menyelesaikan transaksi demo. Riwayat pembayaran langsung tercatat. Tidak ada transfer uang.',
                   style: TextStyle(color: Colors.grey, fontSize: 12),
                 ),
               ],
