@@ -7,6 +7,7 @@ import '../../models/order.dart';
 import '../../models/purchase_transaction.dart';
 import '../../services/api_service.dart';
 import '../orders/purchase_detail_screen.dart';
+import '../orders/payment_history_screen.dart';
 
 class AdminActivityScreen extends StatefulWidget {
   final bool embedded;
@@ -226,12 +227,13 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
     final loginCount = _activities.where((e) => e.isLogin).length;
     final totalRevenue = _txById.values.fold<int>(
       0,
-      (sum, tx) => sum + tx.totalAmount,
+      (sum, tx) => sum + tx.netRevenue,
     );
     final filtered = _filteredActivities;
 
     return Column(
       children: [
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: OutlinedButton.icon(icon: const Icon(Icons.receipt_long), label: const Text('Riwayat Pembayaran & Refund'), onPressed: () async { await Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentHistoryScreen())); if (mounted) await _loadData(); })),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           child: Row(
@@ -409,7 +411,10 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: isPurchase
-            ? () => PurchaseDetailScreen.openFromActivity(context, item)
+            ? () async {
+                await PurchaseDetailScreen.openFromActivity(context, item);
+                if (mounted) await _loadData();
+              }
             : () => _showLoginDetailSheet(item),
         child: Container(
           padding: const EdgeInsets.all(14),
@@ -493,7 +498,7 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
                     if (isPurchase && tx != null) ...[
                       const SizedBox(height: 4),
                       Text(
-                        '${tx.id} • ${tx.paymentStatus} via QRIS',
+                        '${tx.id} • ${tx.paymentStatus} via QRIS${tx.refundStatus.isEmpty ? '' : ' • ${tx.refundStatus}'}',
                         style: const TextStyle(
                           color: Colors.grey,
                           fontSize: 11,

@@ -522,7 +522,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     final activeCategoryCount = _categories.where((c) => c.isActive).length;
     final totalRevenue = _transactions.fold<int>(
       0,
-      (sum, tx) => sum + tx.totalAmount,
+      (sum, tx) => sum + tx.netRevenue,
     );
     final recentActivities = _activities.take(6).toList();
 

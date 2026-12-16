@@ -96,6 +96,8 @@ class PurchaseTransaction {
   final String qrisNmid;
   final String note;
   final String createdAt;
+  final Map<String, dynamic> refund;
+  final String refundStatus;
 
   const PurchaseTransaction({
     required this.id,
@@ -113,9 +115,15 @@ class PurchaseTransaction {
     this.qrisNmid = 'ID1026000012345',
     this.note = '',
     required this.createdAt,
+    this.refund = const {},
+    this.refundStatus = '',
   });
 
   String get totalAmountText => Order.formatRupiah(totalAmount);
+
+  bool get isPaid => paymentStatus == 'Lunas';
+  bool get canRequestRefund => isPaid && refundStatus.isEmpty;
+  int get netRevenue => isPaid && refundStatus != 'Refund Selesai' ? totalAmount : 0;
 
   String get buyerDisplay {
     if (username.isNotEmpty) return '@$username';
@@ -152,6 +160,8 @@ class PurchaseTransaction {
 
     final totalQty = _parseInt(json['total_quantity']);
     final totalAmt = _parseInt(json['total_amount']);
+    final storedStatus = (json['payment_status'] ?? 'Lunas').toString();
+    final legacyRefund = storedStatus.startsWith('Refund ');
 
     return PurchaseTransaction(
       id: (json['id'] ?? '').toString(),
@@ -163,12 +173,14 @@ class PurchaseTransaction {
       totalQuantity: totalQty > 0 ? totalQty : calculatedQty,
       totalAmount: totalAmt > 0 ? totalAmt : calculatedAmount,
       paymentMethod: (json['payment_method'] ?? 'QRIS').toString(),
-      paymentStatus: (json['payment_status'] ?? 'Lunas').toString(),
+      paymentStatus: legacyRefund ? 'Lunas' : storedStatus,
+      refundStatus: (json['refund_status'] ?? (legacyRefund ? storedStatus : '')).toString(),
       qrisReference: (json['qris_reference'] ?? '').toString(),
       qrisMerchant: (json['qris_merchant'] ?? 'DropIT Store').toString(),
       qrisNmid: (json['qris_nmid'] ?? 'ID1026000012345').toString(),
       note: (json['note'] ?? '').toString(),
       createdAt: (json['created_at'] ?? '').toString(),
+      refund: Map<String, dynamic>.from(json['refund'] as Map? ?? {}),
     );
   }
 
@@ -189,6 +201,8 @@ class PurchaseTransaction {
       'qris_nmid': qrisNmid,
       'note': note,
       'created_at': createdAt,
+      'refund': refund,
+      'refund_status': refundStatus,
     };
   }
 }

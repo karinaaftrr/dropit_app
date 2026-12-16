@@ -7,6 +7,7 @@ import '../../services/api_service.dart';
 import '../../widgets/mola_network_image.dart';
 import '../auth/login_screen.dart';
 import 'checkout_screen.dart';
+import 'payment_history_screen.dart';
 import 'purchase_detail_screen.dart';
 
 class OrderHistoryScreen extends StatefulWidget {
@@ -256,6 +257,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
         appBar: AppBar(
           title: const Text('Keranjang & Riwayat'),
           actions: [
+            IconButton(tooltip: 'Riwayat Pembayaran', icon: const Icon(Icons.receipt_long), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentHistoryScreen()))),
             if (!isLoading && cartItems.isNotEmpty)
               IconButton(
                 tooltip: 'Kosongkan Keranjang',

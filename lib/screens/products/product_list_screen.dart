@@ -32,6 +32,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
   bool isLoading = true;
   String? errorMessage;
   int? selectedCategoryId;
+  bool _filterExpanded = false;
+  int _requestId = 0;
 
   @override
   void initState() {
@@ -81,6 +83,8 @@ class _ProductListScreenState extends State<ProductListScreen> {
   }
 
   Future<void> _loadProducts() async {
+    if (!mounted) return;
+    final requestId = ++_requestId;
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -91,13 +95,13 @@ class _ProductListScreenState extends State<ProductListScreen> {
         search: searchController.text.trim(),
         categoryId: selectedCategoryId,
       );
-      if (!mounted) return;
+      if (!mounted || requestId != _requestId) return;
       setState(() {
         products = result;
         isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _requestId) return;
       setState(() {
         errorMessage = e.toString().replaceFirst('Exception: ', '');
         isLoading = false;
@@ -113,74 +117,65 @@ class _ProductListScreenState extends State<ProductListScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: TextField(
-            controller: searchController,
-            onSubmitted: (_) => _loadProducts(),
-            decoration: InputDecoration(
-              hintText: 'Cari nama atau SKU produk...',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.clear),
-                onPressed: () {
-                  searchController.clear();
-                  _loadProducts();
-                },
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 36,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: const Text('Semua'),
-                  selected: selectedCategoryId == null,
-                  selectedColor: kAccentColor,
-                  labelStyle: TextStyle(
-                    color: selectedCategoryId == null
-                        ? kBgColor
-                        : Colors.white70,
-                    fontWeight: FontWeight.w600,
+              Expanded(
+                child: TextField(
+                  controller: searchController,
+                  onSubmitted: (_) => _loadProducts(),
+                  decoration: InputDecoration(
+                    hintText: 'Cari produk...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      tooltip: 'Hapus pencarian',
+                      icon: const Icon(Icons.clear, size: 20),
+                      onPressed: () {
+                        searchController.clear();
+                        _loadProducts();
+                      },
+                    ),
                   ),
-                  onSelected: (_) {
-                    if (selectedCategoryId != null) {
-                      setState(() => selectedCategoryId = null);
-                      _loadProducts();
-                    }
+                ),
+              ),
+              const SizedBox(width: 10),
+              Material(
+                color: _filterExpanded || selectedCategoryId != null
+                    ? kAccentColor.withValues(alpha: 0.15)
+                    : kCardColor,
+                borderRadius: BorderRadius.circular(12),
+                child: IconButton(
+                  tooltip: _filterExpanded ? 'Tutup filter' : 'Filter kategori',
+                  constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
+                  icon: Icon(
+                    _filterExpanded ? Icons.close_rounded : Icons.tune_rounded,
+                    color: _filterExpanded || selectedCategoryId != null
+                        ? kAccentColor : Colors.white70,
+                  ),
+                  onPressed: () {
+                    FocusScope.of(context).unfocus();
+                    setState(() => _filterExpanded = !_filterExpanded);
                   },
                 ),
               ),
-              ...categories.map((category) {
-                final active = selectedCategoryId == category.id;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(category.name),
-                    selected: active,
-                    selectedColor: kAccentColor,
-                    labelStyle: TextStyle(
-                      color: active ? kBgColor : Colors.white70,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    onSelected: (_) {
-                      setState(() {
-                        selectedCategoryId = active ? null : category.id;
-                      });
-                      _loadProducts();
-                    },
-                  ),
-                );
-              }),
             ],
           ),
         ),
+        if (selectedCategoryId != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Row(children: [
+              Expanded(child: Text(
+                'Kategori: ${categories.where((c) => c.id == selectedCategoryId).map((c) => c.name).join()}',
+                style: const TextStyle(color: kAccentColor, fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              )),
+              TextButton(onPressed: () => _selectCategory(null), child: const Text('Reset')),
+            ]),
+          ),
+        if (_filterExpanded && MediaQuery.viewInsetsOf(context).bottom == 0)
+          _buildCategoryPanel(),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Text(
@@ -232,6 +227,61 @@ class _ProductListScreenState extends State<ProductListScreen> {
         ],
       ),
       body: content,
+    );
+  }
+
+  void _selectCategory(int? categoryId) {
+    setState(() {
+      selectedCategoryId = categoryId;
+      _filterExpanded = false;
+    });
+    _loadProducts();
+  }
+
+  Widget _buildCategoryPanel() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: kCardColor,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: kAccentColor.withValues(alpha: 0.18)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Kategori produk', style: TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.20),
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _categoryChip('Semua', null),
+                    ...categories.map((c) => _categoryChip(c.name, c.id)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _categoryChip(String name, int? id) {
+    final active = selectedCategoryId == id;
+    return ChoiceChip(
+      label: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      selected: active,
+      selectedColor: kAccentColor,
+      checkmarkColor: kBgColor,
+      labelStyle: TextStyle(color: active ? kBgColor : Colors.white70, fontSize: 12),
+      onSelected: (_) => _selectCategory(id),
     );
   }
 

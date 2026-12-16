@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../main.dart';
+import '../../widgets/payment_actions.dart';
 import '../../models/activity_history.dart';
 import '../../models/purchase_transaction.dart';
 import '../../services/api_service.dart';
 import '../../widgets/mola_network_image.dart';
 import '../../widgets/qris_payment_card.dart';
 
-class PurchaseDetailScreen extends StatelessWidget {
+class PurchaseDetailScreen extends StatefulWidget {
   final PurchaseTransaction transaction;
 
   const PurchaseDetailScreen({super.key, required this.transaction});
@@ -43,6 +44,13 @@ class PurchaseDetailScreen extends StatelessWidget {
       MaterialPageRoute(builder: (_) => PurchaseDetailScreen(transaction: tx)),
     );
   }
+
+  @override
+  State<PurchaseDetailScreen> createState() => _PurchaseDetailScreenState();
+}
+
+class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
+  late PurchaseTransaction transaction = widget.transaction;
 
   String _formatDate(String iso) {
     final parsed = DateTime.tryParse(iso);
@@ -85,20 +93,23 @@ class PurchaseDetailScreen extends StatelessWidget {
                     color: kAccentColor.withValues(alpha: 0.16),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.verified_rounded,
-                    color: kAccentColor,
+                  child: Icon(
+                    transaction.isPaid ? Icons.verified_rounded : Icons.info_outline,
+                    color: transaction.isPaid ? kAccentColor : Colors.amber,
                     size: 32,
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Pembayaran QRIS Berhasil',
+                Text(
+                  'Status Pembayaran (Simulasi)',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -118,7 +129,6 @@ class PurchaseDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     const QrisBadge(compact: true),
                   ],
                 ),
@@ -341,13 +351,15 @@ class PurchaseDetailScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
+          PaymentActions(transaction: transaction, onChanged: (latest) => setState(() => transaction = latest)),
+          const SizedBox(height: 16),
           QrisPaymentCard(
             merchantName: transaction.qrisMerchant,
             nmid: transaction.qrisNmid,
             referenceCode: transaction.qrisReference,
             amountText: transaction.totalAmountText,
-            statusText: 'Lunas',
-            isPaid: true,
+            statusText: transaction.paymentStatus,
+            isPaid: transaction.isPaid,
             qrSize: 144,
           ),
           const SizedBox(height: 20),

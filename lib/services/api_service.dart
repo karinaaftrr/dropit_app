@@ -1207,6 +1207,63 @@ class ApiService {
     return null;
   }
 
+  static Future<void> updateLocalPayment(
+    String id,
+    String action, {
+    Map<String, String>? refund,
+  }) async {
+    if (!await isLoggedIn()) throw Exception('Silakan login');
+    final actor = await getCachedUser() ?? await getProfile();
+    final prefs = await SharedPreferences.getInstance();
+    final rows = await getAllPurchaseTransactions();
+    final index = rows.indexWhere((tx) => tx.id == id);
+    if (index < 0) throw Exception('Transaksi tidak ditemukan');
+    final tx = rows[index];
+    final data = tx.toJson();
+    final now = DateTime.now().toUtc().toIso8601String();
+
+    if (action == 'refund' && !actor.isAdmin &&
+        tx.userId == actor.id && tx.canRequestRefund && refund != null) {
+      final reason = (refund['reason'] ?? '').trim();
+      final method = (refund['method'] ?? '').trim();
+      final number = (refund['number'] ?? '').trim();
+      final name = (refund['name'] ?? '').trim();
+      final bank = (refund['bank'] ?? '').trim();
+      if (reason.length < 10 ||
+          !['Rekening bank', 'DANA', 'GoPay'].contains(method) ||
+          !RegExp(r'^\d{8,20}$').hasMatch(number) || name.isEmpty ||
+          (method == 'Rekening bank' && bank.isEmpty)) {
+        throw Exception('Lengkapi data pengembalian dengan benar');
+      }
+      data['refund'] = {
+        'reason': reason,
+        'method': method,
+        'number': number,
+        'name': name,
+        if (method == 'Rekening bank') 'bank': bank,
+        'requested_at': now,
+      };
+      data['refund_status'] = 'Refund Diajukan';
+    } else if (actor.isAdmin && tx.isPaid &&
+        tx.refundStatus == 'Refund Diajukan' &&
+        ['Refund Disetujui', 'Refund Ditolak'].contains(action)) {
+      data['refund_status'] = action;
+      data['refund'] = {...tx.refund, 'reviewed_at': now};
+    } else if (actor.isAdmin && tx.isPaid &&
+        tx.refundStatus == 'Refund Disetujui' && action == 'Refund Selesai') {
+      data['refund_status'] = action;
+      data['refund'] = {...tx.refund, 'completed_at': now};
+    } else {
+      throw Exception('Aksi refund tidak diizinkan untuk status ini');
+    }
+    rows[index] = PurchaseTransaction.fromJson(data);
+    final saved = await prefs.setString(
+      _purchaseTransactionsKey,
+      jsonEncode(rows.map((e) => e.toJson()).toList()),
+    );
+    if (!saved) throw Exception('Gagal menyimpan transaksi');
+  }
+
   static String generateQrisReference(DateTime utcNow) {
     final code = (utcNow.microsecondsSinceEpoch % 1000000).toString().padLeft(
       6,
@@ -1223,6 +1280,7 @@ class ApiService {
     String note = '',
     bool clearCartAfter = false,
     User? buyerOverride,
+    String? referenceCode,
   }) async {
     if (items.isEmpty) {
       throw Exception('Tidak ada produk yang dipilih untuk dibayar');
@@ -1246,7 +1304,7 @@ class ApiService {
       '0',
     );
     final txId = 'TRX-$ymd-$suffix';
-    final qrisRef = generateQrisReference(now);
+    final qrisRef = referenceCode ?? generateQrisReference(now);
 
     final totalQty = items.fold<int>(0, (sum, item) => sum + item.quantity);
     final totalAmount = items.fold<int>(0, (sum, item) => sum + item.subtotal);
@@ -1270,10 +1328,11 @@ class ApiService {
     final prefs = await SharedPreferences.getInstance();
     final existingTx = await getAllPurchaseTransactions();
     existingTx.insert(0, tx);
-    await prefs.setString(
+    final saved = await prefs.setString(
       _purchaseTransactionsKey,
       jsonEncode(existingTx.map((item) => item.toJson()).toList()),
     );
+    if (!saved) throw Exception('Gagal menyimpan pembayaran');
 
     await upsertTrackedUser(buyer, incrementLogin: false);
 
