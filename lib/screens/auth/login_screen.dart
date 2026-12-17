@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../main.dart';
 import '../../services/api_service.dart';
 import '../dashboard/dashboard_screen.dart';
@@ -81,11 +82,23 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(),
-      body: SafeArea(
-        child: Center(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF173A25), Color(0xFF101A17), kBgColor],
+            stops: [0, 0.38, 0.78],
+          ),
+        ),
+        child: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 64, 24, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -95,7 +108,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     Text(
                       'DropIT',
-                      style: TextStyle(fontSize: 34, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     Text(
                       '.',
@@ -107,7 +123,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 40),
                 const Text(
                   'Masuk',
                   textAlign: TextAlign.center,
@@ -127,9 +143,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.email],
-                  decoration: const InputDecoration(
-                    hintText: 'Masukkan email (contoh: admin@tokodemo.test)',
-                  ),
+                  decoration: const InputDecoration(hintText: 'Masukkan email'),
                 ),
                 const SizedBox(height: 16),
                 const Text('Kata Sandi'),

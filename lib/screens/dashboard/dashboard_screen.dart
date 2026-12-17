@@ -19,7 +19,6 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final ValueNotifier<int> _catalogRefreshTrigger = ValueNotifier<int>(0);
-  bool _previewStorefront = false;
 
   @override
   void initState() {
@@ -50,6 +49,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  void _openHistory() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const OrderHistoryScreen(initialHistory: true),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = widget.initialUser;
@@ -58,11 +66,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : (user?.username.isNotEmpty == true ? user!.username : user?.email);
     final isAdmin = user?.isAdmin == true;
 
-    if (isAdmin && !_previewStorefront) {
+    if (isAdmin) {
       return AdminDashboardView(
         user: user!,
         catalogRefreshTrigger: _catalogRefreshTrigger,
-        onPreviewStorefront: () => setState(() => _previewStorefront = true),
         onOpenProfile: _openProfile,
       );
     }
@@ -114,19 +121,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         actions: [
-          if (isAdmin)
+          if (!isAdmin) ...[
             IconButton(
-              icon: const Icon(Icons.admin_panel_settings_outlined),
-              tooltip: 'Kembali ke Panel Admin',
-              onPressed: () {
-                setState(() => _previewStorefront = false);
-              },
+              icon: const Icon(Icons.shopping_cart_outlined),
+              tooltip: 'Keranjang',
+              onPressed: _openCart,
             ),
-          IconButton(
-            icon: const Icon(Icons.shopping_cart_outlined),
-            tooltip: 'Keranjang',
-            onPressed: _openCart,
-          ),
+            IconButton(
+              icon: const Icon(Icons.history_outlined),
+              tooltip: 'Riwayat',
+              onPressed: _openHistory,
+            ),
+          ],
           IconButton(
             icon: const Icon(Icons.person_outline),
             tooltip: 'Profil',
@@ -143,10 +149,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               greetingName == null || greetingName.isEmpty
                   ? 'Halo!'
                   : 'Halo, $greetingName!',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),
           const Padding(
@@ -160,6 +163,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: ProductListScreen(
               embedded: true,
               refreshTrigger: _catalogRefreshTrigger,
+              isAdmin: isAdmin,
             ),
           ),
         ],

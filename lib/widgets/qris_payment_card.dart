@@ -253,26 +253,31 @@ class QrisPaymentCard extends StatelessWidget {
                   ),
                 ],
               ),
-              Flexible(child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isPaid
-                      ? const Color(0xFFDCFCE7)
-                      : const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  statusText,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
                     color: isPaid
-                        ? const Color(0xFF166534)
-                        : const Color(0xFF92400E),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                        ? const Color(0xFFDCFCE7)
+                        : const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    statusText,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: isPaid
+                          ? const Color(0xFF166534)
+                          : const Color(0xFF92400E),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              )),
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -295,7 +300,10 @@ class QrisPaymentCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          const Text('QR contoh - tidak dapat dibayar', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+          const Text(
+            'QR contoh - tidak dapat dibayar',
+            style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+          ),
           QrisCodeMatrix(
             payload: '$referenceCode|$nmid|$amountText',
             size: qrSize,

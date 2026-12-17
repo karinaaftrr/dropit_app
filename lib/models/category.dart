@@ -26,6 +26,13 @@ class Category {
     return 'https://mola.forloop.my.id/storage/$raw';
   }
 
+  static bool _parseBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    final normalized = value?.toString().toLowerCase();
+    return normalized == 'true' || normalized == '1';
+  }
+
   factory Category.fromJson(Map<String, dynamic> json) {
     return Category(
       id: (json['id'] as num? ?? 0).toInt(),
@@ -33,7 +40,9 @@ class Category {
       slug: (json['slug'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       imageUrl: _resolveImageUrl(json),
-      isActive: json['is_active'] as bool? ?? true,
+      isActive: json.containsKey('is_active')
+          ? _parseBool(json['is_active'])
+          : true,
       productsCount: (json['products_count'] as num?)?.toInt(),
     );
   }

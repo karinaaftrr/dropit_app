@@ -70,11 +70,17 @@ class Product {
     return int.tryParse(value.toString());
   }
 
+  static bool _parseBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    final normalized = value?.toString().toLowerCase();
+    return normalized == 'true' || normalized == '1';
+  }
+
   static String _resolveThumbnail(Map<String, dynamic> json) {
-    final raw =
-        (json['image_url'] ?? json['image'] ?? json['thumbnail'] ?? '')
-            .toString()
-            .trim();
+    final raw = (json['image_url'] ?? json['image'] ?? json['thumbnail'] ?? '')
+        .toString()
+        .trim();
     if (raw.isEmpty) return '';
     if (raw.startsWith('http://') || raw.startsWith('https://')) {
       return raw;
@@ -106,7 +112,9 @@ class Product {
       brand: skuValue,
       category: categoryName,
       thumbnail: _resolveThumbnail(json),
-      isActive: json['is_active'] as bool? ?? true,
+      isActive: json.containsKey('is_active')
+          ? _parseBool(json['is_active'])
+          : true,
     );
   }
 
@@ -124,6 +132,7 @@ class Product {
       'stock': stock,
       'brand': brand,
       'category': category,
+      if (thumbnail.isNotEmpty) 'image_url': thumbnail,
       'is_active': isActive,
     };
   }

@@ -134,6 +134,9 @@ class _AdminProductFormScreenState extends State<AdminProductFormScreen> {
           isActive: isActive,
           imageBytes: _pickedImageBytes,
           imageName: _pickedImageName,
+          existingThumbnail: _pickedImageBytes == null
+              ? widget.product?.thumbnail
+              : null,
         );
       } else {
         await ApiService.createProduct(
@@ -235,12 +238,14 @@ class _AdminProductFormScreenState extends State<AdminProductFormScreen> {
                         value: null,
                         child: Text('Tanpa Kategori'),
                       ),
-                      ...categories.map(
-                        (c) => DropdownMenuItem<int?>(
+                      ...categories.map((c) {
+                        return DropdownMenuItem<int?>(
                           value: c.id,
-                          child: Text(c.name),
-                        ),
-                      ),
+                          child: Text(
+                            '${c.name}${c.isActive ? '' : ' (Nonaktif)'}',
+                          ),
+                        );
+                      }),
                     ],
                     onChanged: isSaving
                         ? null
@@ -383,7 +388,11 @@ class _AdminProductFormScreenState extends State<AdminProductFormScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.add_photo_alternate_outlined, size: 36, color: Colors.grey),
+          Icon(
+            Icons.add_photo_alternate_outlined,
+            size: 36,
+            color: Colors.grey,
+          ),
           SizedBox(height: 8),
           Text(
             'Pilih gambar produk (opsional)',
