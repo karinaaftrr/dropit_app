@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../main.dart';
-import '../../models/user.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
-import '../auth/login_screen.dart';
-import '../auth/register_screen.dart';
+import '../../../main.dart';
+import '../../../models/user.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
+import '../../auth/login_screen.dart';
+import '../../auth/register_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../orders/order_history_screen.dart';
 import 'edit_profile_screen.dart';
@@ -586,7 +586,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    'ID #${activeUser.id} • ${activeUser.role.toUpperCase()}',
+                    'ID #${activeUser.id} â€¢ ${activeUser.role.toUpperCase()}',
                     style: const TextStyle(
                       color: Colors.grey,
                       fontSize: 12,

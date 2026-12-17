@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/activity_history.dart';
-import '../../models/order.dart';
-import '../../models/purchase_transaction.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
-import '../auth/login_screen.dart';
+import '../../../main.dart';
+import '../../../models/activity_history.dart';
+import '../../../models/order.dart';
+import '../../../models/purchase_transaction.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
+import '../../auth/login_screen.dart';
 import 'checkout_screen.dart';
 import 'purchase_detail_screen.dart';
 
@@ -501,9 +501,9 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     final hasRefund = tx != null && tx.refundStatus.isNotEmpty;
 
     final badgeLabel = hasRefund
-        ? 'REFUND • ${tx.refundStatus.toUpperCase()}'
+        ? 'REFUND â€¢ ${tx.refundStatus.toUpperCase()}'
         : (isPurchase
-              ? 'PEMBELIAN • QRIS'
+              ? 'PEMBELIAN â€¢ QRIS'
               : (isLogin ? 'LOGIN' : item.activity.toUpperCase()));
     final iconData = hasRefund
         ? Icons.assignment_return_outlined

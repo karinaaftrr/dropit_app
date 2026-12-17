@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/product.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
+import '../../../main.dart';
+import '../../../models/product.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
 import 'admin_product_form_screen.dart';
 
 class AdminProductsScreen extends StatefulWidget {
@@ -222,7 +222,7 @@ class _AdminProductsScreenState extends State<AdminProductsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: _statChip(
-                  'Stok ≤5',
+                  'Stok â‰¤5',
                   '$lowStockCount',
                   const Color(0xFFF59E0B),
                 ),
@@ -457,7 +457,7 @@ class _AdminProductsScreenState extends State<AdminProductsScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${product.category} • SKU: ${product.sku}',
+                        '${product.category} â€¢ SKU: ${product.sku}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(

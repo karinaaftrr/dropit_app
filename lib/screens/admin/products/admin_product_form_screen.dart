@@ -3,11 +3,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../main.dart';
-import '../../models/category.dart';
-import '../../models/product.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
+import '../../../main.dart';
+import '../../../models/category.dart';
+import '../../../models/product.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
 
 class AdminProductFormScreen extends StatefulWidget {
   final Product? product;

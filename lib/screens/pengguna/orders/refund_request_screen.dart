@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../main.dart';
-import '../../models/purchase_transaction.dart';
-import '../../services/api_service.dart';
+import '../../../main.dart';
+import '../../../models/purchase_transaction.dart';
+import '../../../services/api_service.dart';
 
 class RefundRequestScreen extends StatefulWidget {
   final PurchaseTransaction transaction;
@@ -186,7 +186,7 @@ class _RefundRequestScreenState extends State<RefundRequestScreen> {
                         decoration: _decoration(bank ? 'Nomor rekening' : 'Nomor HP terdaftar', label: bank ? 'Nomor rekening' : 'Nomor $_method'),
                         keyboardType: TextInputType.phone,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(20)],
-                        validator: (v) => RegExp(r'^\d{8,20}$').hasMatch((v ?? '').trim()) ? null : 'Masukkan 8–20 digit',
+                        validator: (v) => RegExp(r'^\d{8,20}$').hasMatch((v ?? '').trim()) ? null : 'Masukkan 8â€“20 digit',
                       ),
                       const SizedBox(height: 12),
                       TextFormField(

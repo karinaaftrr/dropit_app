@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/order.dart';
-import '../../models/product.dart';
-import '../../models/purchase_transaction.dart';
-import '../../models/user.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
-import '../../widgets/qris_payment_card.dart';
-import '../auth/login_screen.dart';
+import '../../../main.dart';
+import '../../../models/order.dart';
+import '../../../models/product.dart';
+import '../../../models/purchase_transaction.dart';
+import '../../../models/user.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
+import '../../../widgets/qris_payment_card.dart';
+import '../../auth/login_screen.dart';
 import 'purchase_detail_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
@@ -319,7 +319,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ),
                 if (user != null && user.fullName.isNotEmpty)
                   Text(
-                    '${user.fullName} • ${user.email}',
+                    '${user.fullName} â€¢ ${user.email}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Colors.white70, fontSize: 12),
@@ -386,7 +386,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${item.unitPriceText} × ${item.quantity}',
+                            '${item.unitPriceText} Ã— ${item.quantity}',
                             style: const TextStyle(
                               color: Colors.grey,
                               fontSize: 12,
@@ -417,7 +417,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 style: TextStyle(color: Colors.grey),
               ),
               Text(
-                '$_totalQuantity produk • $totalText',
+                '$_totalQuantity produk â€¢ $totalText',
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ],

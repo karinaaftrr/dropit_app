@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/purchase_transaction.dart';
-import '../../services/api_service.dart';
+import '../../../main.dart';
+import '../../../models/purchase_transaction.dart';
+import '../../../services/api_service.dart';
 import 'purchase_detail_screen.dart';
 
 class PaymentHistoryScreen extends StatefulWidget {
@@ -66,7 +66,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(tx.primaryProductSummary, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
               const SizedBox(height: 4),
-              Text('${_date(tx.createdAt)} • QRIS${_admin ? ' • ${tx.buyerDisplay}' : ''}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+              Text('${_date(tx.createdAt)} â€¢ QRIS${_admin ? ' â€¢ ${tx.buyerDisplay}' : ''}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
             ])),
             const Icon(Icons.chevron_right_rounded, color: Colors.white54),
           ]),
@@ -102,7 +102,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              Text(_admin ? 'Transaksi seluruh pengguna • Simulasi lokal' : 'Transaksi akun kamu • Simulasi lokal', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+              Text(_admin ? 'Transaksi seluruh pengguna â€¢ Simulasi lokal' : 'Transaksi akun kamu â€¢ Simulasi lokal', style: const TextStyle(color: Colors.white60, fontSize: 12)),
               const SizedBox(height: 10),
               Wrap(spacing: 8, children: [
                 ChoiceChip(label: Text('Semua (${all.length})'), selected: !_refundOnly, selectedColor: kAccentColor, checkmarkColor: kBgColor, labelStyle: TextStyle(color: !_refundOnly ? kBgColor : Colors.white70, fontSize: 12), onSelected: (_) => setState(() => _refundOnly = false)),

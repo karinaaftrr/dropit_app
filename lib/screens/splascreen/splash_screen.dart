@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../main.dart';
 import '../../services/api_service.dart';
-import '../dashboard/dashboard_screen.dart';
-import 'onboarding_screen.dart';
+import '../pengguna/dashboard/dashboard_screen.dart';
+import '../onboarding/onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});

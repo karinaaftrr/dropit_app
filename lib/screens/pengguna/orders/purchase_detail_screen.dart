@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../main.dart';
-import '../../widgets/payment_actions.dart';
-import '../../models/activity_history.dart';
-import '../../models/purchase_transaction.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
-import '../../widgets/qris_payment_card.dart';
+import '../../../main.dart';
+import '../../../widgets/payment_actions.dart';
+import '../../../models/activity_history.dart';
+import '../../../models/purchase_transaction.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
+import '../../../widgets/qris_payment_card.dart';
 
 class PurchaseDetailScreen extends StatefulWidget {
   final PurchaseTransaction transaction;
@@ -60,7 +60,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
     final month = local.month.toString().padLeft(2, '0');
     final hour = local.hour.toString().padLeft(2, '0');
     final minute = local.minute.toString().padLeft(2, '0');
-    return '$day/$month/${local.year} • $hour:$minute';
+    return '$day/$month/${local.year} â€¢ $hour:$minute';
   }
 
   void _copyText(BuildContext context, String text, String label) {
@@ -243,7 +243,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
           const SizedBox(height: 14),
           _sectionCard(
             title:
-                'Detail Produk (${transaction.items.length} produk • ${transaction.totalQuantity} item)',
+                'Detail Produk (${transaction.items.length} produk â€¢ ${transaction.totalQuantity} item)',
             icon: Icons.shopping_bag_outlined,
             children: [
               ...List.generate(transaction.items.length, (index) {
@@ -283,7 +283,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${item.category.toUpperCase()} • SKU: ${item.sku}',
+                                '${item.category.toUpperCase()} â€¢ SKU: ${item.sku}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -297,7 +297,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    '${item.unitPriceText} × ${item.quantity}',
+                                    '${item.unitPriceText} Ã— ${item.quantity}',
                                     style: const TextStyle(
                                       color: Colors.white70,
                                       fontSize: 13,

@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/activity_history.dart';
-import '../../models/order.dart';
-import '../../models/purchase_transaction.dart';
-import '../../services/api_service.dart';
-import '../orders/purchase_detail_screen.dart';
+import '../../../main.dart';
+import '../../../models/activity_history.dart';
+import '../../../models/order.dart';
+import '../../../models/purchase_transaction.dart';
+import '../../../services/api_service.dart';
+import '../../pengguna/orders/purchase_detail_screen.dart';
 
 class AdminActivityScreen extends StatefulWidget {
   final bool embedded;
@@ -467,7 +467,7 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            isPurchase ? 'PEMBELIAN • QRIS' : 'LOGIN',
+                            isPurchase ? 'PEMBELIAN â€¢ QRIS' : 'LOGIN',
                             style: TextStyle(
                               color: accent,
                               fontSize: 10,
@@ -492,7 +492,7 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
                     const SizedBox(height: 6),
                     Text(
                       tx != null
-                          ? '${tx.primaryProductSummary} (${tx.totalQuantity} produk) • ${tx.totalAmountText}'
+                          ? '${tx.primaryProductSummary} (${tx.totalQuantity} produk) â€¢ ${tx.totalAmountText}'
                           : item.description,
                       style: const TextStyle(
                         color: Colors.white,
@@ -503,7 +503,7 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
                     if (!isPurchase && item.userFullName.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
-                        '${item.userFullName}${item.userRole.isNotEmpty ? ' • ${item.userRole.toUpperCase()}' : ''}',
+                        '${item.userFullName}${item.userRole.isNotEmpty ? ' â€¢ ${item.userRole.toUpperCase()}' : ''}',
                         style: const TextStyle(
                           color: Colors.grey,
                           fontSize: 12,
@@ -513,7 +513,7 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
                     if (isPurchase && tx != null) ...[
                       const SizedBox(height: 4),
                       Text(
-                        '${tx.id} • ${tx.paymentStatus} via QRIS${tx.refundStatus.isEmpty ? '' : ' • ${tx.refundStatus}'}',
+                        '${tx.id} â€¢ ${tx.paymentStatus} via QRIS${tx.refundStatus.isEmpty ? '' : ' â€¢ ${tx.refundStatus}'}',
                         style: const TextStyle(
                           color: Colors.grey,
                           fontSize: 11,

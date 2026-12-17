@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
-import '../../main.dart';
+import '../../../main.dart';
 
 class PhotoCropScreen extends StatefulWidget {
   final Uint8List imageBytes;
@@ -125,7 +125,7 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
         title: const Text('Atur & Crop Foto'),
         actions: [
           IconButton(
-            tooltip: 'Putar 90°',
+            tooltip: 'Putar 90Â°',
             onPressed: _isCropping ? null : _rotateRight,
             icon: const Icon(Icons.rotate_right),
           ),
