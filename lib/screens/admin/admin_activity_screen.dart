@@ -7,7 +7,6 @@ import '../../models/order.dart';
 import '../../models/purchase_transaction.dart';
 import '../../services/api_service.dart';
 import '../orders/purchase_detail_screen.dart';
-import '../orders/payment_history_screen.dart';
 
 class AdminActivityScreen extends StatefulWidget {
   final bool embedded;
@@ -64,7 +63,9 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
 
     final feed = results[0] as List<ActivityHistory>;
     final txs = results[1] as List<PurchaseTransaction>;
-    final txMap = <String, PurchaseTransaction>{for (final tx in txs) tx.id: tx};
+    final txMap = <String, PurchaseTransaction>{
+      for (final tx in txs) tx.id: tx,
+    };
 
     setState(() {
       _activities = feed;
@@ -78,6 +79,12 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
     return _activities.where((item) {
       if (_filterType == 'purchase' && !item.isPurchase) return false;
       if (_filterType == 'login' && !item.isLogin) return false;
+      if (_filterType == 'refund') {
+        final tx = item.transactionId != null
+            ? _txById[item.transactionId!]
+            : null;
+        if (tx == null || tx.refundStatus.isEmpty) return false;
+      }
       if (query.isEmpty) return true;
 
       final tx = item.transactionId != null
@@ -217,7 +224,7 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
     if (widget.embedded) return content;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Riwayat Aktivitas Pengguna')),
+      appBar: AppBar(title: const Text('Riwayat Pembelian & Aktivitas')),
       body: content,
     );
   }
@@ -225,6 +232,9 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
   Widget _buildContent() {
     final purchaseCount = _activities.where((e) => e.isPurchase).length;
     final loginCount = _activities.where((e) => e.isLogin).length;
+    final refundCount = _txById.values
+        .where((tx) => tx.refundStatus.isNotEmpty)
+        .length;
     final totalRevenue = _txById.values.fold<int>(
       0,
       (sum, tx) => sum + tx.netRevenue,
@@ -233,7 +243,6 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
 
     return Column(
       children: [
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: OutlinedButton.icon(icon: const Icon(Icons.receipt_long), label: const Text('Riwayat Pembayaran & Refund'), onPressed: () async { await Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentHistoryScreen())); if (mounted) await _loadData(); })),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           child: Row(
@@ -289,6 +298,8 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
               _filterChip('Pembelian QRIS ($purchaseCount)', 'purchase'),
               const SizedBox(width: 8),
               _filterChip('Login ($loginCount)', 'login'),
+              const SizedBox(width: 8),
+              _filterChip('Pengajuan Refund ($refundCount)', 'refund'),
             ],
           ),
         ),
@@ -305,7 +316,11 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
                   child: ListView(
                     children: const [
                       SizedBox(height: 110),
-                      Icon(Icons.history_toggle_off, size: 52, color: Colors.grey),
+                      Icon(
+                        Icons.history_toggle_off,
+                        size: 52,
+                        color: Colors.grey,
+                      ),
                       SizedBox(height: 12),
                       Center(
                         child: Text(
@@ -357,10 +372,7 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(color: Colors.grey, fontSize: 11),
-          ),
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)),
           const SizedBox(height: 4),
           Text(
             value,
@@ -492,7 +504,10 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
                       const SizedBox(height: 2),
                       Text(
                         '${item.userFullName}${item.userRole.isNotEmpty ? ' • ${item.userRole.toUpperCase()}' : ''}',
-                        style: const TextStyle(color: Colors.grey, fontSize: 12),
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                     if (isPurchase && tx != null) ...[

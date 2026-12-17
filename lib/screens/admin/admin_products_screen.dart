@@ -136,9 +136,9 @@ class _AdminProductsScreenState extends State<AdminProductsScreen> {
       if (!mounted) return;
       _hasChanges = true;
       widget.onDataChanged?.call();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Produk berhasil dihapus')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Produk berhasil dihapus')));
       await _loadProducts();
     } catch (e) {
       if (!mounted) return;
@@ -218,9 +218,7 @@ class _AdminProductsScreenState extends State<AdminProductsScreen> {
                 child: _statChip('Total', '${products.length}', kAccentColor),
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: _statChip('Aktif', '$activeCount', Colors.white),
-              ),
+              Expanded(child: _statChip('Aktif', '$activeCount', Colors.white)),
               const SizedBox(width: 8),
               Expanded(
                 child: _statChip(

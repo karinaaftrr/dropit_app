@@ -196,6 +196,9 @@ class _AdminCategoryFormScreenState extends State<AdminCategoryFormScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Kategori Aktif'),
+              subtitle: const Text(
+                'Menonaktifkan kategori menyembunyikannya dari katalog. Produk di dalam kategori tidak dihapus.',
+              ),
               activeThumbColor: kAccentColor,
               value: isActive,
               onChanged: isSaving
@@ -230,7 +233,11 @@ class _AdminCategoryFormScreenState extends State<AdminCategoryFormScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.add_photo_alternate_outlined, size: 36, color: Colors.grey),
+          Icon(
+            Icons.add_photo_alternate_outlined,
+            size: 36,
+            color: Colors.grey,
+          ),
           SizedBox(height: 8),
           Text(
             'Pilih gambar kategori (opsional)',

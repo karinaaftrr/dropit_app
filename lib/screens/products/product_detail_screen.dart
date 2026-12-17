@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../main.dart';
 import '../../models/product.dart';
 import '../../services/api_service.dart';
@@ -9,8 +10,13 @@ import '../orders/order_history_screen.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   final Product product;
+  final bool isAdmin;
 
-  const ProductDetailScreen({super.key, required this.product});
+  const ProductDetailScreen({
+    super.key,
+    required this.product,
+    this.isAdmin = false,
+  });
 
   @override
   State<ProductDetailScreen> createState() => _ProductDetailScreenState();
@@ -59,10 +65,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text(
-                'Masuk',
-                style: TextStyle(color: kAccentColor),
-              ),
+              child: const Text('Masuk', style: TextStyle(color: kAccentColor)),
             ),
           ],
         ),
@@ -215,8 +218,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       appBar: AppBar(title: const Text('Detail Produk')),
       body: Column(
         children: [
-          if (isLoading)
-            const LinearProgressIndicator(color: kAccentColor),
+          if (isLoading) const LinearProgressIndicator(color: kAccentColor),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(20),
@@ -301,72 +303,96 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             padding: const EdgeInsets.all(16),
             color: kCardColor,
             child: Row(
-              children: [
-                IconButton(
-                  onPressed: quantity > 1
-                      ? () => setState(() => quantity--)
-                      : null,
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.remove_circle_outline),
-                ),
-                Text(
-                  '$quantity',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                IconButton(
-                  onPressed: _increaseQuantity,
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.add_circle_outline),
-                  color: product.stock > 0 && quantity < product.stock
-                      ? kAccentColor
-                      : Colors.grey,
-                  tooltip: quantity >= product.stock
-                      ? 'Stok maksimal'
-                      : 'Tambah jumlah',
-                ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 52,
-                  height: 48,
-                  child: Tooltip(
-                    message: 'Tambah ke Keranjang',
-                    child: OutlinedButton(
-                      onPressed: isAddingToCart ? null : _addToCart,
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        foregroundColor: kAccentColor,
-                        side: const BorderSide(color: kAccentColor),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+              children: widget.isAdmin
+                  ? [
+                      Expanded(
+                        child: Container(
+                          height: 48,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: kBgColor,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: kAccentColor.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: const Text(
+                            'Mode Admin - Pembelian Dinonaktifkan',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: kAccentColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                       ),
-                      child: isAddingToCart
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: kAccentColor,
+                    ]
+                  : [
+                      IconButton(
+                        onPressed: quantity > 1
+                            ? () => setState(() => quantity--)
+                            : null,
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      Text(
+                        '$quantity',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _increaseQuantity,
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.add_circle_outline),
+                        color: product.stock > 0 && quantity < product.stock
+                            ? kAccentColor
+                            : Colors.grey,
+                        tooltip: quantity >= product.stock
+                            ? 'Stok maksimal'
+                            : 'Tambah jumlah',
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 52,
+                        height: 48,
+                        child: Tooltip(
+                          message: 'Tambah ke Keranjang',
+                          child: OutlinedButton(
+                            onPressed: isAddingToCart ? null : _addToCart,
+                            style: OutlinedButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              foregroundColor: kAccentColor,
+                              side: const BorderSide(color: kAccentColor),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                            )
-                          : const Icon(Icons.add_shopping_cart_outlined),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: _goToCheckout,
-                    child: const Text(
-                      'Beli Sekarang',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ],
+                            ),
+                            child: isAddingToCart
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: kAccentColor,
+                                    ),
+                                  )
+                                : const Icon(Icons.add_shopping_cart_outlined),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: _goToCheckout,
+                          child: const Text(
+                            'Beli Sekarang',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                    ],
             ),
           ),
         ],

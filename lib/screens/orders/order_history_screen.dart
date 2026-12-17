@@ -3,15 +3,17 @@ import 'package:flutter/material.dart';
 import '../../main.dart';
 import '../../models/activity_history.dart';
 import '../../models/order.dart';
+import '../../models/purchase_transaction.dart';
 import '../../services/api_service.dart';
 import '../../widgets/mola_network_image.dart';
 import '../auth/login_screen.dart';
 import 'checkout_screen.dart';
-import 'payment_history_screen.dart';
 import 'purchase_detail_screen.dart';
 
 class OrderHistoryScreen extends StatefulWidget {
-  const OrderHistoryScreen({super.key});
+  final bool initialHistory;
+
+  const OrderHistoryScreen({super.key, this.initialHistory = false});
 
   @override
   State<OrderHistoryScreen> createState() => _OrderHistoryScreenState();
@@ -20,6 +22,7 @@ class OrderHistoryScreen extends StatefulWidget {
 class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   List<Order> cartItems = [];
   List<ActivityHistory> histories = [];
+  Map<String, PurchaseTransaction> _txById = {};
   String _historyFilter = 'all';
   bool isLoading = true;
   bool isGuest = false;
@@ -52,11 +55,14 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       final results = await Future.wait([
         ApiService.getOrders(),
         ApiService.getHistories(),
+        ApiService.getAllPurchaseTransactions(),
       ]);
       if (!mounted) return;
+      final transactions = results[2] as List<PurchaseTransaction>;
       setState(() {
         cartItems = results[0] as List<Order>;
         histories = results[1] as List<ActivityHistory>;
+        _txById = {for (final tx in transactions) tx.id: tx};
         isLoading = false;
       });
     } catch (e) {
@@ -173,10 +179,8 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => CheckoutScreen(
-          cartItems: cartItems,
-          clearCartOnSuccess: true,
-        ),
+        builder: (_) =>
+            CheckoutScreen(cartItems: cartItems, clearCartOnSuccess: true),
       ),
     );
     if (mounted) {
@@ -207,7 +211,11 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   Widget build(BuildContext context) {
     if (isGuest) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Keranjang & Riwayat')),
+        appBar: AppBar(
+          title: Text(
+            widget.initialHistory ? 'Riwayat Aktivitas' : 'Keranjang',
+          ),
+        ),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -220,14 +228,18 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                   color: kAccentColor,
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Masuk untuk Melihat Keranjang',
+                Text(
+                  widget.initialHistory
+                      ? 'Masuk untuk Melihat Riwayat'
+                      : 'Masuk untuk Melihat Keranjang',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Silakan masuk akun untuk mengelola keranjang belanja dan melihat riwayat aktivitasmu.',
+                Text(
+                  widget.initialHistory
+                      ? 'Silakan masuk akun untuk melihat pembelian, login, dan riwayat refund.'
+                      : 'Silakan masuk akun untuk mengelola keranjang belanja.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.grey),
                 ),
@@ -251,57 +263,45 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       );
     }
 
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Keranjang & Riwayat'),
-          actions: [
-            IconButton(tooltip: 'Riwayat Pembayaran', icon: const Icon(Icons.receipt_long), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentHistoryScreen()))),
-            if (!isLoading && cartItems.isNotEmpty)
-              IconButton(
-                tooltip: 'Kosongkan Keranjang',
-                icon: const Icon(Icons.delete_sweep_outlined),
-                onPressed: _clearCart,
-              ),
-          ],
-          bottom: const TabBar(
-            indicatorColor: kAccentColor,
-            labelColor: kAccentColor,
-            unselectedLabelColor: Colors.grey,
-            tabs: [
-              Tab(text: 'Keranjang'),
-              Tab(text: 'Riwayat Aktivitas'),
-            ],
-          ),
-        ),
-        body: isLoading
-            ? const Center(child: CircularProgressIndicator(color: kAccentColor))
-            : errorMessage != null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        errorMessage!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.grey),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: _loadData,
-                        child: const Text('Muat Ulang'),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            : TabBarView(
-                children: [_buildCartTab(), _buildHistoriesTab()],
-              ),
+    final title = widget.initialHistory ? 'Riwayat Aktivitas' : 'Keranjang';
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          if (!widget.initialHistory && !isLoading && cartItems.isNotEmpty)
+            IconButton(
+              tooltip: 'Kosongkan Keranjang',
+              icon: const Icon(Icons.delete_sweep_outlined),
+              onPressed: _clearCart,
+            ),
+        ],
       ),
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator(color: kAccentColor))
+          : errorMessage != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      errorMessage!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.grey),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _loadData,
+                      child: const Text('Muat Ulang'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : widget.initialHistory
+          ? _buildHistoriesTab()
+          : _buildCartTab(),
     );
   }
 
@@ -333,7 +333,8 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
             child: ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: cartItems.length,
-              itemBuilder: (context, index) => _buildOrderCard(cartItems[index]),
+              itemBuilder: (context, index) =>
+                  _buildOrderCard(cartItems[index]),
             ),
           ),
         ),
@@ -392,6 +393,13 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
         return histories.where((item) => item.isPurchase).toList();
       case 'login':
         return histories.where((item) => item.isLogin).toList();
+      case 'refund':
+        return histories.where((item) {
+          final tx = item.transactionId == null
+              ? null
+              : _txById[item.transactionId!];
+          return tx != null && tx.refundStatus.isNotEmpty;
+        }).toList();
       default:
         return histories;
     }
@@ -422,14 +430,20 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Row(
-            children: [
-              _buildFilterChip('Semua', 'all'),
-              const SizedBox(width: 8),
-              _buildFilterChip('Pembelian', 'purchase'),
-              const SizedBox(width: 8),
-              _buildFilterChip('Login', 'login'),
-            ],
+          child: SizedBox(
+            height: 38,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                _buildFilterChip('Semua', 'all'),
+                const SizedBox(width: 8),
+                _buildFilterChip('Pembelian', 'purchase'),
+                const SizedBox(width: 8),
+                _buildFilterChip('Login', 'login'),
+                const SizedBox(width: 8),
+                _buildFilterChip('Refund', 'refund'),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -483,14 +497,22 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   Widget _buildHistoryCard(ActivityHistory item) {
     final isPurchase = item.isPurchase;
     final isLogin = item.isLogin;
+    final tx = item.transactionId == null ? null : _txById[item.transactionId!];
+    final hasRefund = tx != null && tx.refundStatus.isNotEmpty;
 
-    final badgeLabel = isPurchase
-        ? 'PEMBELIAN • QRIS'
-        : (isLogin ? 'LOGIN' : item.activity.toUpperCase());
-    final iconData = isPurchase
-        ? Icons.qr_code_2_rounded
-        : (isLogin ? Icons.login_rounded : Icons.history);
-    final accent = isLogin ? const Color(0xFF38BDF8) : kAccentColor;
+    final badgeLabel = hasRefund
+        ? 'REFUND • ${tx.refundStatus.toUpperCase()}'
+        : (isPurchase
+              ? 'PEMBELIAN • QRIS'
+              : (isLogin ? 'LOGIN' : item.activity.toUpperCase()));
+    final iconData = hasRefund
+        ? Icons.assignment_return_outlined
+        : (isPurchase
+              ? Icons.qr_code_2_rounded
+              : (isLogin ? Icons.login_rounded : Icons.history));
+    final accent = hasRefund
+        ? const Color(0xFF38BDF8)
+        : (isLogin ? const Color(0xFF38BDF8) : kAccentColor);
 
     return Material(
       color: kCardColor,

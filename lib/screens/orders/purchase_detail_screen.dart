@@ -65,9 +65,8 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
 
   void _copyText(BuildContext context, String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('$label disalin ke clipboard')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('$label disalin ke clipboard')));
   }
 
   @override
@@ -94,7 +93,9 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    transaction.isPaid ? Icons.verified_rounded : Icons.info_outline,
+                    transaction.isPaid
+                        ? Icons.verified_rounded
+                        : Icons.info_outline,
                     color: transaction.isPaid ? kAccentColor : Colors.amber,
                     size: 32,
                   ),
@@ -105,6 +106,16 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
+                if (transaction.isPaid) ...[
+                  const Text(
+                    'Pembayaran QRIS Berhasil',
+                    style: TextStyle(
+                      color: kAccentColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
                 Wrap(
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -317,7 +328,10 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
             title: 'Rincian Pembayaran QRIS',
             icon: Icons.receipt_long_outlined,
             children: [
-              _infoRow('Total Beli Produk', '${transaction.totalQuantity} produk'),
+              _infoRow(
+                'Total Beli Produk',
+                '${transaction.totalQuantity} produk',
+              ),
               const SizedBox(height: 10),
               _infoRow('Metode Pembayaran', transaction.paymentMethod),
               const SizedBox(height: 10),
@@ -351,7 +365,10 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          PaymentActions(transaction: transaction, onChanged: (latest) => setState(() => transaction = latest)),
+          PaymentActions(
+            transaction: transaction,
+            onChanged: (latest) => setState(() => transaction = latest),
+          ),
           const SizedBox(height: 16),
           QrisPaymentCard(
             merchantName: transaction.qrisMerchant,

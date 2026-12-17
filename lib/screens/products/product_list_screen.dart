@@ -13,11 +13,13 @@ import '../profile/profile_screen.dart';
 class ProductListScreen extends StatefulWidget {
   final bool embedded;
   final ValueListenable<int>? refreshTrigger;
+  final bool isAdmin;
 
   const ProductListScreen({
     super.key,
     this.embedded = false,
     this.refreshTrigger,
+    this.isAdmin = false,
   });
 
   @override
@@ -73,7 +75,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       setState(() {
         categories = result;
         if (selectedCategoryId != null &&
-            !categories.any((c) => c.id == selectedCategoryId)) {
+            !categories.any((c) => c.id == selectedCategoryId && c.isActive)) {
           selectedCategoryId = null;
         }
       });
@@ -111,7 +113,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final displayed = products;
+    final displayed = products.where((product) => product.isActive).toList();
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,11 +148,15 @@ class _ProductListScreenState extends State<ProductListScreen> {
                 borderRadius: BorderRadius.circular(12),
                 child: IconButton(
                   tooltip: _filterExpanded ? 'Tutup filter' : 'Filter kategori',
-                  constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
+                  constraints: const BoxConstraints(
+                    minWidth: 52,
+                    minHeight: 52,
+                  ),
                   icon: Icon(
                     _filterExpanded ? Icons.close_rounded : Icons.tune_rounded,
                     color: _filterExpanded || selectedCategoryId != null
-                        ? kAccentColor : Colors.white70,
+                        ? kAccentColor
+                        : Colors.white70,
                   ),
                   onPressed: () {
                     FocusScope.of(context).unfocus();
@@ -164,15 +170,22 @@ class _ProductListScreenState extends State<ProductListScreen> {
         if (selectedCategoryId != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Row(children: [
-              Expanded(child: Text(
-                'Kategori: ${categories.where((c) => c.id == selectedCategoryId).map((c) => c.name).join()}',
-                style: const TextStyle(color: kAccentColor, fontSize: 12),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              )),
-              TextButton(onPressed: () => _selectCategory(null), child: const Text('Reset')),
-            ]),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Kategori: ${categories.where((c) => c.id == selectedCategoryId).map((c) => c.name).join()}',
+                    style: const TextStyle(color: kAccentColor, fontSize: 12),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _selectCategory(null),
+                  child: const Text('Reset'),
+                ),
+              ],
+            ),
           ),
         if (_filterExpanded && MediaQuery.viewInsetsOf(context).bottom == 0)
           _buildCategoryPanel(),
@@ -206,11 +219,24 @@ class _ProductListScreenState extends State<ProductListScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.shopping_bag_outlined),
-            tooltip: 'Riwayat Pembelian',
+            tooltip: 'Keranjang',
             onPressed: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const OrderHistoryScreen()),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.history_outlined),
+            tooltip: 'Riwayat Pembelian',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      const OrderHistoryScreen(initialHistory: true),
+                ),
               );
             },
           ),
@@ -252,17 +278,24 @@ class _ProductListScreenState extends State<ProductListScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Kategori produk', style: TextStyle(fontWeight: FontWeight.bold)),
+            const Text(
+              'Kategori produk',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 8),
             ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.20),
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.20,
+              ),
               child: SingleChildScrollView(
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 6,
                   children: [
                     _categoryChip('Semua', null),
-                    ...categories.map((c) => _categoryChip(c.name, c.id)),
+                    ...categories
+                        .where((category) => category.isActive)
+                        .map((c) => _categoryChip(c.name, c.id)),
                   ],
                 ),
               ),
@@ -280,7 +313,10 @@ class _ProductListScreenState extends State<ProductListScreen> {
       selected: active,
       selectedColor: kAccentColor,
       checkmarkColor: kBgColor,
-      labelStyle: TextStyle(color: active ? kBgColor : Colors.white70, fontSize: 12),
+      labelStyle: TextStyle(
+        color: active ? kBgColor : Colors.white70,
+        fontSize: 12,
+      ),
       onSelected: (_) => _selectCategory(id),
     );
   }
@@ -336,7 +372,10 @@ class _ProductListScreenState extends State<ProductListScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => ProductDetailScreen(product: product),
+                  builder: (_) => ProductDetailScreen(
+                    product: product,
+                    isAdmin: widget.isAdmin,
+                  ),
                 ),
               );
             },

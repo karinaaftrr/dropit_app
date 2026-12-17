@@ -10,6 +10,7 @@ import '../../models/tracked_user.dart';
 import '../../models/user.dart';
 import '../../services/api_service.dart';
 import '../orders/purchase_detail_screen.dart';
+import '../products/product_list_screen.dart';
 import 'admin_activity_screen.dart';
 import 'admin_categories_screen.dart';
 import 'admin_products_screen.dart';
@@ -30,14 +31,12 @@ class _AdminNavItem {
 class AdminDashboardView extends StatefulWidget {
   final User user;
   final ValueNotifier<int> catalogRefreshTrigger;
-  final VoidCallback onPreviewStorefront;
   final VoidCallback onOpenProfile;
 
   const AdminDashboardView({
     super.key,
     required this.user,
     required this.catalogRefreshTrigger,
-    required this.onPreviewStorefront,
     required this.onOpenProfile,
   });
 
@@ -72,6 +71,11 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
       label: 'Pengguna',
       icon: Icons.group_outlined,
       selectedIcon: Icons.group_rounded,
+    ),
+    _AdminNavItem(
+      label: 'Pratinjau Katalog',
+      icon: Icons.storefront_outlined,
+      selectedIcon: Icons.storefront,
     ),
   ];
 
@@ -177,6 +181,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   }
 
   void _notifyDataChanged() {
+    _catalogDataTrigger.value++;
     _loadOverviewData();
   }
 
@@ -244,11 +249,6 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
             ),
             actions: [
               IconButton(
-                icon: const Icon(Icons.storefront_outlined),
-                tooltip: 'Lihat Katalog Toko',
-                onPressed: widget.onPreviewStorefront,
-              ),
-              IconButton(
                 icon: const Icon(Icons.person_outline),
                 tooltip: 'Profil',
                 onPressed: widget.onOpenProfile,
@@ -260,9 +260,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
               : Drawer(
                   width: 260,
                   backgroundColor: kCardColor,
-                  child: SafeArea(
-                    child: _buildSidebar(inDrawer: true),
-                  ),
+                  child: SafeArea(child: _buildSidebar(inDrawer: true)),
                 ),
           body: Row(
             children: [
@@ -271,9 +269,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                   width: 232,
                   decoration: const BoxDecoration(
                     color: kCardColor,
-                    border: Border(
-                      right: BorderSide(color: Color(0xFF232836)),
-                    ),
+                    border: Border(right: BorderSide(color: Color(0xFF232836))),
                   ),
                   child: _buildSidebar(inDrawer: false),
                 ),
@@ -299,6 +295,11 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                     AdminUsersScreen(
                       embedded: true,
                       refreshTrigger: _localDataTrigger,
+                    ),
+                    ProductListScreen(
+                      embedded: true,
+                      refreshTrigger: _catalogDataTrigger,
+                      isAdmin: true,
                     ),
                   ],
                 ),
@@ -425,9 +426,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: selected
-                                    ? kAccentColor
-                                    : Colors.white70,
+                                color: selected ? kAccentColor : Colors.white70,
                                 fontWeight: selected
                                     ? FontWeight.bold
                                     : FontWeight.w500,
@@ -449,17 +448,6 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
           padding: const EdgeInsets.all(10),
           child: Column(
             children: [
-              _sidebarActionTile(
-                icon: Icons.storefront_outlined,
-                label: 'Lihat Katalog Toko',
-                onTap: () {
-                  if (inDrawer && Navigator.canPop(context)) {
-                    Navigator.pop(context);
-                  }
-                  widget.onPreviewStorefront();
-                },
-              ),
-              const SizedBox(height: 4),
               _sidebarActionTile(
                 icon: Icons.person_outline,
                 label: 'Profil Saya',

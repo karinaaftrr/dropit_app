@@ -240,20 +240,17 @@ void main() {
     expect(find.text('Kelola Kategori'), findsOneWidget);
     expect(find.text('Riwayat Aktivitas'), findsOneWidget);
     expect(find.text('Pengguna'), findsOneWidget);
+    expect(find.text('Pratinjau Katalog'), findsOneWidget);
     expect(find.text('Pengguna Saat Ini'), findsOneWidget);
     expect(find.text('Pembelian QRIS'), findsOneWidget);
     expect(find.text('Aksi Cepat Admin'), findsNothing);
     expect(find.text('Tambah Produk'), findsNothing);
     expect(find.text('Tambah Kategori'), findsNothing);
 
-    await tester.tap(find.byTooltip('Lihat Katalog Toko'));
+    await tester.tap(find.text('Pratinjau Katalog'));
     await tester.pumpAndSettle();
-    expect(find.text('TOKO'), findsOneWidget);
+    expect(find.text('ADMIN'), findsOneWidget);
     expect(find.textContaining('Katalog Produk'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Kembali ke Panel Admin'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AdminDashboardView), findsOneWidget);
 
     await tester.tap(find.byTooltip('Profil'));
     await tester.pumpAndSettle();
@@ -382,65 +379,62 @@ void main() {
     },
   );
 
-  test(
-    'QRIS purchase and user tracking persist across logout for admin monitoring',
-    () async {
-      SharedPreferences.setMockInitialValues({});
+  test('QRIS purchase and user tracking persist across logout for admin monitoring', () async {
+    SharedPreferences.setMockInitialValues({});
 
-      final customer = User(
-        id: 14,
-        username: 'budi_santoso',
-        email: 'budi@example.com',
-        firstName: 'Budi',
-        lastName: 'Santoso',
-        image: '',
-        role: 'customer',
-      );
+    final customer = User(
+      id: 14,
+      username: 'budi_santoso',
+      email: 'budi@example.com',
+      firstName: 'Budi',
+      lastName: 'Santoso',
+      image: '',
+      role: 'customer',
+    );
 
-      await ApiService.upsertTrackedUser(customer, incrementLogin: true);
-      await ApiService.recordSuccessfulLogin(userId: 14, user: customer);
+    await ApiService.upsertTrackedUser(customer, incrementLogin: true);
+    await ApiService.recordSuccessfulLogin(userId: 14, user: customer);
 
-      final tx = await ApiService.completeQrisPurchase(
-        buyerOverride: customer,
-        note: 'Packing aman',
-        items: const [
-          PurchaseItem(
-            productId: 10,
-            productTitle: 'Keyboard Mekanik',
-            sku: 'KB-01',
-            category: 'Elektronik',
-            unitPrice: 450000,
-            quantity: 2,
-          ),
-        ],
-      );
+    final tx = await ApiService.completeQrisPurchase(
+      buyerOverride: customer,
+      note: 'Packing aman',
+      items: const [
+        PurchaseItem(
+          productId: 10,
+          productTitle: 'Keyboard Mekanik',
+          sku: 'KB-01',
+          category: 'Elektronik',
+          unitPrice: 450000,
+          quantity: 2,
+        ),
+      ],
+    );
 
-      expect(tx.paymentMethod, 'QRIS');
-      expect(tx.paymentStatus, 'Lunas');
-      expect(tx.username, 'budi_santoso');
-      expect(tx.totalQuantity, 2);
-      expect(tx.totalAmount, 900000);
+    expect(tx.paymentMethod, 'QRIS');
+    expect(tx.paymentStatus, 'Lunas');
+    expect(tx.username, 'budi_santoso');
+    expect(tx.totalQuantity, 2);
+    expect(tx.totalAmount, 900000);
 
-      await ApiService.logout();
+    await ApiService.logout();
 
-      final trackedUsers = await ApiService.getTrackedUsers();
-      expect(trackedUsers, hasLength(1));
-      expect(trackedUsers.first.username, 'budi_santoso');
-      expect(trackedUsers.first.loginCount, 1);
+    final trackedUsers = await ApiService.getTrackedUsers();
+    expect(trackedUsers, hasLength(1));
+    expect(trackedUsers.first.username, 'budi_santoso');
+    expect(trackedUsers.first.loginCount, 1);
 
-      final txs = await ApiService.getAllPurchaseTransactions();
-      expect(txs, hasLength(1));
-      expect(txs.first.id, tx.id);
+    final txs = await ApiService.getAllPurchaseTransactions();
+    expect(txs, hasLength(1));
+    expect(txs.first.id, tx.id);
 
-      final feed = await ApiService.getAdminActivityFeed();
-      expect(feed, hasLength(2));
-      expect(feed.first.isPurchase, isTrue);
-      expect(feed.first.username, 'budi_santoso');
-      expect(feed.first.transactionId, tx.id);
-      expect(feed.last.isLogin, isTrue);
-      expect(feed.last.username, 'budi_santoso');
-    },
-  );
+    final feed = await ApiService.getAdminActivityFeed();
+    expect(feed, hasLength(2));
+    expect(feed.first.isPurchase, isTrue);
+    expect(feed.first.username, 'budi_santoso');
+    expect(feed.first.transactionId, tx.id);
+    expect(feed.last.isLogin, isTrue);
+    expect(feed.last.username, 'budi_santoso');
+  });
 
   testWidgets(
     'CheckoutScreen completes QRIS payment and shows PurchaseDetailScreen',

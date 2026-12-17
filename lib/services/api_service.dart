@@ -15,6 +15,10 @@ import '../models/user.dart';
 class ApiService {
   static const String baseUrl = 'https://mola.forloop.my.id/api';
   static const String apiKey = 'moL@-2026';
+  static const String _adminProductOverridesKey =
+      'dropit_admin_product_overrides';
+  static const String _adminCategoryOverridesKey =
+      'dropit_admin_category_overrides';
 
   static List<Order> orders = [];
 
@@ -110,10 +114,7 @@ class ApiService {
     final response = await http.post(
       Uri.parse('$baseUrl/login'),
       headers: await _headers(includeAuth: false),
-      body: jsonEncode({
-        'email': email.trim(),
-        'password': password,
-      }),
+      body: jsonEncode({'email': email.trim(), 'password': password}),
     );
 
     if (response.statusCode == 200) {
@@ -135,12 +136,7 @@ class ApiService {
       final user = User.fromJson(userJson);
 
       final prefs = await SharedPreferences.getInstance();
-      await _saveUserSession(
-        prefs,
-        user,
-        token: token,
-        password: password,
-      );
+      await _saveUserSession(prefs, user, token: token, password: password);
       await upsertTrackedUser(user, incrementLogin: true);
       await recordSuccessfulLogin(userId: user.id, user: user);
       return user;
@@ -286,7 +282,9 @@ class ApiService {
       return updated;
     }
 
-    throw Exception(_extractErrorMessage(response, 'Gagal mengunggah foto profil'));
+    throw Exception(
+      _extractErrorMessage(response, 'Gagal mengunggah foto profil'),
+    );
   }
 
   /// Menghapus foto profil pengguna melalui DELETE /profile/avatar.
@@ -307,7 +305,9 @@ class ApiService {
       return updated;
     }
 
-    throw Exception(_extractErrorMessage(response, 'Gagal menghapus foto profil'));
+    throw Exception(
+      _extractErrorMessage(response, 'Gagal menghapus foto profil'),
+    );
   }
 
   /// Memperbarui data profil pengguna melalui PUT /profile.
@@ -341,15 +341,18 @@ class ApiService {
       if (combinedName.isNotEmpty) 'name': combinedName,
       if (combinedName.isNotEmpty) 'full_name': combinedName,
       if (email.trim().isNotEmpty) 'email': email.trim(),
-      'phone': trimmedPhone.isEmpty || trimmedPhone == '-' ? null : trimmedPhone,
+      'phone': trimmedPhone.isEmpty || trimmedPhone == '-'
+          ? null
+          : trimmedPhone,
       'gender': (trimmedGender == 'male' || trimmedGender == 'female')
           ? trimmedGender
           : null,
       'birth_date': trimmedBirthDate.isEmpty || trimmedBirthDate == '-'
           ? null
           : trimmedBirthDate,
-      'address':
-          trimmedAddress.isEmpty || trimmedAddress == '-' ? null : trimmedAddress,
+      'address': trimmedAddress.isEmpty || trimmedAddress == '-'
+          ? null
+          : trimmedAddress,
       'city': trimmedCity.isEmpty || trimmedCity == '-' ? null : trimmedCity,
       'province': trimmedProvince.isEmpty || trimmedProvince == '-'
           ? null
@@ -404,11 +407,12 @@ class ApiService {
     String? imageName,
     String fileField = 'image',
   }) async {
-    Future<http.Response> sendWith(String httpMethod, {bool spoofPut = false}) async {
+    Future<http.Response> sendWith(
+      String httpMethod, {
+      bool spoofPut = false,
+    }) async {
       final request = http.MultipartRequest(httpMethod, uri);
-      request.headers.addAll(
-        await _headers(jsonContentType: false),
-      );
+      request.headers.addAll(await _headers(jsonContentType: false));
       request.fields.addAll(fields);
       if (spoofPut) {
         request.fields['_method'] = 'PUT';
@@ -438,7 +442,38 @@ class ApiService {
     return sendWith(method.toUpperCase());
   }
 
-  /// Mengambil daftar seluruh kategori aktif dari GET /categories.
+  static Future<Map<String, dynamic>> _readAdminOverrides(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(key);
+    if (raw == null || raw.isEmpty) return {};
+    final decoded = jsonDecode(raw);
+    return decoded is Map
+        ? Map<String, dynamic>.from(decoded)
+        : <String, dynamic>{};
+  }
+
+  static Future<void> _saveCategoryOverride(Category category) async {
+    final prefs = await SharedPreferences.getInstance();
+    final overrides = await _readAdminOverrides(_adminCategoryOverridesKey);
+    overrides[category.id.toString()] = category.toJson();
+    await prefs.setString(_adminCategoryOverridesKey, jsonEncode(overrides));
+  }
+
+  static Future<void> _saveProductOverride(Product product) async {
+    final prefs = await SharedPreferences.getInstance();
+    final overrides = await _readAdminOverrides(_adminProductOverridesKey);
+    overrides[product.id.toString()] = product.toJson();
+    await prefs.setString(_adminProductOverridesKey, jsonEncode(overrides));
+  }
+
+  static Future<void> _removeAdminOverride(String key, int id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final overrides = await _readAdminOverrides(key);
+    overrides.remove(id.toString());
+    await prefs.setString(key, jsonEncode(overrides));
+  }
+
+  /// Mengambil kategori untuk pengelolaan dan katalog.
   static Future<List<Category>> getCategories() async {
     final headers = await _headers(includeAuth: false, jsonContentType: false);
     final List<Category> all = [];
@@ -451,7 +486,9 @@ class ApiService {
         headers: headers,
       );
       if (response.statusCode != 200) {
-        throw Exception(_extractErrorMessage(response, 'Gagal memuat kategori'));
+        throw Exception(
+          _extractErrorMessage(response, 'Gagal memuat kategori'),
+        );
       }
       final decoded = jsonDecode(response.body) as Map<String, dynamic>;
       final rawList = (decoded['data'] ?? []) as List;
@@ -465,6 +502,18 @@ class ApiService {
       page++;
     } while (page <= lastPage && page <= 10);
 
+    final overrides = await _readAdminOverrides(_adminCategoryOverridesKey);
+    for (final entry in overrides.entries) {
+      final override = Map<String, dynamic>.from(entry.value as Map);
+      final index = all.indexWhere(
+        (category) => category.id.toString() == entry.key,
+      );
+      if (index >= 0) {
+        all[index] = Category.fromJson({...all[index].toJson(), ...override});
+      } else {
+        all.add(Category.fromJson(override));
+      }
+    }
     return all;
   }
 
@@ -478,7 +527,9 @@ class ApiService {
       final data = decoded['data'] is Map<String, dynamic>
           ? decoded['data'] as Map<String, dynamic>
           : decoded;
-      return Category.fromJson(data);
+      final category = Category.fromJson(data);
+      await _saveCategoryOverride(category);
+      return category;
     }
     throw Exception(
       _extractErrorMessage(response, 'Gagal memuat detail kategori'),
@@ -532,7 +583,9 @@ class ApiService {
       final data = decoded['data'] is Map<String, dynamic>
           ? decoded['data'] as Map<String, dynamic>
           : decoded;
-      return Category.fromJson(data);
+      final category = Category.fromJson(data);
+      await _saveCategoryOverride(category);
+      return category;
     }
 
     throw Exception(_extractErrorMessage(response, 'Gagal menambah kategori'));
@@ -586,10 +639,21 @@ class ApiService {
       final data = decoded['data'] is Map<String, dynamic>
           ? decoded['data'] as Map<String, dynamic>
           : decoded;
-      return Category.fromJson(data);
+      final category = Category.fromJson({
+        ...data,
+        'id': id,
+        'name': name.trim(),
+        'slug': slug?.trim() ?? '',
+        'description': trimmedDesc,
+        'is_active': isActive,
+      });
+      await _saveCategoryOverride(category);
+      return category;
     }
 
-    throw Exception(_extractErrorMessage(response, 'Gagal memperbarui kategori'));
+    throw Exception(
+      _extractErrorMessage(response, 'Gagal memperbarui kategori'),
+    );
   }
 
   /// Menghapus kategori melalui DELETE /categories/{id} (khusus admin).
@@ -602,7 +666,10 @@ class ApiService {
       headers: await _headers(jsonContentType: false),
     );
 
-    if (response.statusCode == 200) return;
+    if (response.statusCode == 200) {
+      await _removeAdminOverride(_adminCategoryOverridesKey, id);
+      return;
+    }
     throw Exception(_extractErrorMessage(response, 'Gagal menghapus kategori'));
   }
 
@@ -656,6 +723,18 @@ class ApiService {
       page++;
     } while (page <= lastPage && page <= 10);
 
+    final overrides = await _readAdminOverrides(_adminProductOverridesKey);
+    for (final entry in overrides.entries) {
+      final override = Map<String, dynamic>.from(entry.value as Map);
+      final index = all.indexWhere(
+        (product) => product.id.toString() == entry.key,
+      );
+      if (index >= 0) {
+        all[index] = Product.fromJson({...all[index].toJson(), ...override});
+      } else {
+        all.add(Product.fromJson(override));
+      }
+    }
     return all;
   }
 
@@ -670,7 +749,16 @@ class ApiService {
       final data = decoded['data'] is Map<String, dynamic>
           ? decoded['data'] as Map<String, dynamic>
           : decoded;
-      return Product.fromJson(data);
+      final product = Product.fromJson(data);
+      final overrides = await _readAdminOverrides(_adminProductOverridesKey);
+      final override = overrides[id.toString()];
+      if (override is Map) {
+        return Product.fromJson({
+          ...product.toJson(),
+          ...Map<String, dynamic>.from(override),
+        });
+      }
+      return product;
     }
 
     throw Exception(
@@ -740,7 +828,9 @@ class ApiService {
       final data = decoded['data'] is Map<String, dynamic>
           ? decoded['data'] as Map<String, dynamic>
           : decoded;
-      return Product.fromJson(data);
+      final product = Product.fromJson(data);
+      await _saveProductOverride(product);
+      return product;
     }
 
     throw Exception(_extractErrorMessage(response, 'Gagal menambah produk'));
@@ -760,6 +850,7 @@ class ApiService {
     bool isActive = true,
     Uint8List? imageBytes,
     String? imageName,
+    String? existingThumbnail,
   }) async {
     final token = await getToken();
     if (token == null || token.isEmpty) throw Exception('Belum login');
@@ -809,7 +900,27 @@ class ApiService {
       final data = decoded['data'] is Map<String, dynamic>
           ? decoded['data'] as Map<String, dynamic>
           : decoded;
-      return Product.fromJson(data);
+      final product = Product.fromJson({
+        ...data,
+        'id': id,
+        if (!data.containsKey('image_url') &&
+            !data.containsKey('image') &&
+            !data.containsKey('thumbnail') &&
+            existingThumbnail != null &&
+            existingThumbnail.isNotEmpty)
+          'image_url': existingThumbnail,
+        'category_id': categoryId,
+        'name': name.trim(),
+        'slug': slug?.trim() ?? '',
+        'sku': sku.trim(),
+        'description': trimmedDesc,
+        'price': price,
+        'stock': stock,
+        'weight': weight,
+        'is_active': isActive,
+      });
+      await _saveProductOverride(product);
+      return product;
     }
 
     throw Exception(_extractErrorMessage(response, 'Gagal memperbarui produk'));
@@ -825,7 +936,10 @@ class ApiService {
       headers: await _headers(jsonContentType: false),
     );
 
-    if (response.statusCode == 200) return;
+    if (response.statusCode == 200) {
+      await _removeAdminOverride(_adminProductOverridesKey, id);
+      return;
+    }
     throw Exception(_extractErrorMessage(response, 'Gagal menghapus produk'));
   }
 
@@ -872,10 +986,7 @@ class ApiService {
     final response = await http.post(
       Uri.parse('$baseUrl/cart/items'),
       headers: await _headers(),
-      body: jsonEncode({
-        'product_id': product.id,
-        'quantity': quantity,
-      }),
+      body: jsonEncode({'product_id': product.id, 'quantity': quantity}),
     );
 
     if (response.statusCode == 200 || response.statusCode == 201) {
@@ -1028,7 +1139,9 @@ class ApiService {
         isActive: user.isActive,
         lastLoginAt: incrementLogin ? now : existing.lastLoginAt,
         lastSeenAt: now,
-        loginCount: incrementLogin ? existing.loginCount + 1 : existing.loginCount,
+        loginCount: incrementLogin
+            ? existing.loginCount + 1
+            : existing.loginCount,
         createdAt: existing.createdAt.isNotEmpty ? existing.createdAt : now,
       );
     } else {
@@ -1178,7 +1291,9 @@ class ApiService {
       if (decoded is! List) return [];
       var list = decoded
           .whereType<Map>()
-          .map((e) => PurchaseTransaction.fromJson(Map<String, dynamic>.from(e)))
+          .map(
+            (e) => PurchaseTransaction.fromJson(Map<String, dynamic>.from(e)),
+          )
           .toList();
       if (userId != null) {
         list = list.where((tx) => tx.userId == userId).toList();
@@ -1222,8 +1337,11 @@ class ApiService {
     final data = tx.toJson();
     final now = DateTime.now().toUtc().toIso8601String();
 
-    if (action == 'refund' && !actor.isAdmin &&
-        tx.userId == actor.id && tx.canRequestRefund && refund != null) {
+    if (action == 'refund' &&
+        !actor.isAdmin &&
+        tx.userId == actor.id &&
+        tx.canRequestRefund &&
+        refund != null) {
       final reason = (refund['reason'] ?? '').trim();
       final method = (refund['method'] ?? '').trim();
       final number = (refund['number'] ?? '').trim();
@@ -1231,7 +1349,8 @@ class ApiService {
       final bank = (refund['bank'] ?? '').trim();
       if (reason.length < 10 ||
           !['Rekening bank', 'DANA', 'GoPay'].contains(method) ||
-          !RegExp(r'^\d{8,20}$').hasMatch(number) || name.isEmpty ||
+          !RegExp(r'^\d{8,20}$').hasMatch(number) ||
+          name.isEmpty ||
           (method == 'Rekening bank' && bank.isEmpty)) {
         throw Exception('Lengkapi data pengembalian dengan benar');
       }
@@ -1244,13 +1363,16 @@ class ApiService {
         'requested_at': now,
       };
       data['refund_status'] = 'Refund Diajukan';
-    } else if (actor.isAdmin && tx.isPaid &&
+    } else if (actor.isAdmin &&
+        tx.isPaid &&
         tx.refundStatus == 'Refund Diajukan' &&
         ['Refund Disetujui', 'Refund Ditolak'].contains(action)) {
       data['refund_status'] = action;
       data['refund'] = {...tx.refund, 'reviewed_at': now};
-    } else if (actor.isAdmin && tx.isPaid &&
-        tx.refundStatus == 'Refund Disetujui' && action == 'Refund Selesai') {
+    } else if (actor.isAdmin &&
+        tx.isPaid &&
+        tx.refundStatus == 'Refund Disetujui' &&
+        action == 'Refund Selesai') {
       data['refund_status'] = action;
       data['refund'] = {...tx.refund, 'completed_at': now};
     } else {
