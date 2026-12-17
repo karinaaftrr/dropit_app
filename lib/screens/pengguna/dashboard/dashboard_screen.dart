@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/user.dart';
-import '../../services/api_service.dart';
-import '../admin/admin_dashboard_view.dart';
+import '../../../main.dart';
+import '../../../models/user.dart';
+import '../../../services/api_service.dart';
+import '../../admin/dashboard/admin_dashboard_view.dart';
 import '../orders/order_history_screen.dart';
 import '../products/product_list_screen.dart';
 import '../profile/profile_screen.dart';

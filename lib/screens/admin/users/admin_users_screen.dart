@@ -1,14 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/activity_history.dart';
-import '../../models/order.dart';
-import '../../models/purchase_transaction.dart';
-import '../../models/tracked_user.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
-import '../orders/purchase_detail_screen.dart';
+import '../../../main.dart';
+import '../../../models/activity_history.dart';
+import '../../../models/order.dart';
+import '../../../models/purchase_transaction.dart';
+import '../../../models/tracked_user.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
+import '../../pengguna/orders/purchase_detail_screen.dart';
 
 class AdminUsersScreen extends StatefulWidget {
   final bool embedded;
@@ -152,7 +152,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         ),
                       ),
                       Text(
-                        '${user.handle} • ${user.email}',
+                        '${user.handle} â€¢ ${user.email}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -347,7 +347,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '$customerCount Customer • $adminCount Admin • $activeCount Aktif',
+                        '$customerCount Customer â€¢ $adminCount Admin â€¢ $activeCount Aktif',
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 11,
@@ -499,7 +499,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${user.handle} • ${user.email}',
+                          '${user.handle} â€¢ ${user.email}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -556,7 +556,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                     ),
                     const SizedBox(width: 8),
                     const Text(
-                      'Lihat Aktivitas →',
+                      'Lihat Aktivitas â†’',
                       style: TextStyle(
                         color: kAccentColor,
                         fontSize: 11,

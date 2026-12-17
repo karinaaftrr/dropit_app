@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/category.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
+import '../../../main.dart';
+import '../../../models/category.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
 import 'admin_category_form_screen.dart';
 
 class AdminCategoriesScreen extends StatefulWidget {
@@ -454,7 +454,7 @@ class _AdminCategoriesScreenState extends State<AdminCategoriesScreen> {
                           if (category.productsCount != null) ...[
                             if (category.slug.isNotEmpty)
                               const Text(
-                                ' • ',
+                                ' â€¢ ',
                                 style: TextStyle(
                                   color: Colors.grey,
                                   fontSize: 12,

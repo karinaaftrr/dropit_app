@@ -1,20 +1,20 @@
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/activity_history.dart';
-import '../../models/category.dart';
-import '../../models/order.dart';
-import '../../models/product.dart';
-import '../../models/purchase_transaction.dart';
-import '../../models/tracked_user.dart';
-import '../../models/user.dart';
-import '../../services/api_service.dart';
-import '../orders/purchase_detail_screen.dart';
-import '../products/product_list_screen.dart';
-import 'admin_activity_screen.dart';
-import 'admin_categories_screen.dart';
-import 'admin_products_screen.dart';
-import 'admin_users_screen.dart';
+import '../../../main.dart';
+import '../../../models/activity_history.dart';
+import '../../../models/category.dart';
+import '../../../models/order.dart';
+import '../../../models/product.dart';
+import '../../../models/purchase_transaction.dart';
+import '../../../models/tracked_user.dart';
+import '../../../models/user.dart';
+import '../../../services/api_service.dart';
+import '../../pengguna/orders/purchase_detail_screen.dart';
+import '../../pengguna/products/product_list_screen.dart';
+import '../activity/admin_activity_screen.dart';
+import '../categories/admin_categories_screen.dart';
+import '../products/admin_products_screen.dart';
+import '../users/admin_users_screen.dart';
 
 class _AdminNavItem {
   final String label;
@@ -560,7 +560,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                           ),
                           if (widget.user.username.isNotEmpty)
                             Text(
-                              '@${widget.user.username} • Panel Administrator',
+                              '@${widget.user.username} â€¢ Panel Administrator',
                               style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 12,
@@ -603,7 +603,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                 child: _kpiCard(
                   title: 'Pengguna Saat Ini',
                   value: '${_users.length}',
-                  subtitle: '$customerCount Customer • $adminCount Admin',
+                  subtitle: '$customerCount Customer â€¢ $adminCount Admin',
                   icon: Icons.people_alt_rounded,
                   accent: kAccentColor,
                   onTap: () => _selectTab(4),
@@ -824,7 +824,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
               ),
               const SizedBox(width: 6),
               Text(
-                isPurchase ? '• Pembelian QRIS' : '• Login',
+                isPurchase ? 'â€¢ Pembelian QRIS' : 'â€¢ Login',
                 style: const TextStyle(color: Colors.grey, fontSize: 11),
               ),
             ],

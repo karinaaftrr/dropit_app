@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/product.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
-import '../auth/login_screen.dart';
+import '../../../main.dart';
+import '../../../models/product.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
+import '../../auth/login_screen.dart';
 import '../orders/checkout_screen.dart';
 import '../orders/order_history_screen.dart';
 
@@ -246,7 +246,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        '${product.category.toUpperCase()} • ${product.sku}',
+                        '${product.category.toUpperCase()} â€¢ ${product.sku}',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.grey),
                       ),

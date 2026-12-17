@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter/material.dart';
 
-import '../../main.dart';
-import '../../models/category.dart';
-import '../../models/product.dart';
-import '../../services/api_service.dart';
-import '../../widgets/mola_network_image.dart';
+import '../../../main.dart';
+import '../../../models/category.dart';
+import '../../../models/product.dart';
+import '../../../services/api_service.dart';
+import '../../../widgets/mola_network_image.dart';
 import '../orders/order_history_screen.dart';
 import 'product_detail_screen.dart';
 import '../profile/profile_screen.dart';

@@ -7,18 +7,18 @@ import 'package:dropit_app/models/order.dart';
 import 'package:dropit_app/models/product.dart';
 import 'package:dropit_app/models/purchase_transaction.dart';
 import 'package:dropit_app/models/user.dart';
-import 'package:dropit_app/screens/admin/admin_activity_screen.dart';
-import 'package:dropit_app/screens/admin/admin_dashboard_view.dart';
-import 'package:dropit_app/screens/admin/admin_users_screen.dart';
+import 'package:dropit_app/screens/admin/activity/admin_activity_screen.dart';
+import 'package:dropit_app/screens/admin/dashboard/admin_dashboard_view.dart';
+import 'package:dropit_app/screens/admin/users/admin_users_screen.dart';
 import 'package:dropit_app/screens/auth/login_screen.dart';
-import 'package:dropit_app/screens/auth/onboarding_screen.dart';
-import 'package:dropit_app/screens/auth/splash_screen.dart';
-import 'package:dropit_app/screens/dashboard/dashboard_screen.dart';
-import 'package:dropit_app/screens/orders/checkout_screen.dart';
-import 'package:dropit_app/screens/orders/purchase_detail_screen.dart';
-import 'package:dropit_app/screens/products/product_detail_screen.dart';
-import 'package:dropit_app/screens/profile/photo_crop_screen.dart';
-import 'package:dropit_app/screens/profile/profile_screen.dart';
+import 'package:dropit_app/screens/onboarding/onboarding_screen.dart';
+import 'package:dropit_app/screens/splascreen/splash_screen.dart';
+import 'package:dropit_app/screens/pengguna/dashboard/dashboard_screen.dart';
+import 'package:dropit_app/screens/pengguna/orders/checkout_screen.dart';
+import 'package:dropit_app/screens/pengguna/orders/purchase_detail_screen.dart';
+import 'package:dropit_app/screens/pengguna/products/product_detail_screen.dart';
+import 'package:dropit_app/screens/pengguna/profile/photo_crop_screen.dart';
+import 'package:dropit_app/screens/pengguna/profile/profile_screen.dart';
 import 'package:dropit_app/services/api_service.dart';
 import 'package:dropit_app/widgets/mola_network_image.dart';
 import 'package:flutter/material.dart';
@@ -327,7 +327,7 @@ void main() {
     expect(find.text('Atur & Crop Foto'), findsOneWidget);
     expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(find.byType(Slider), findsOneWidget);
-    expect(find.byTooltip('Putar 90°'), findsOneWidget);
+    expect(find.byTooltip('Putar 90Â°'), findsOneWidget);
     expect(find.text('Gunakan Foto'), findsOneWidget);
   });
 
@@ -472,7 +472,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('@rani_putri'), findsOneWidget);
-      expect(find.text('3 produk • Rp1.050.000'), findsOneWidget);
+      expect(find.text('3 produk â€¢ Rp1.050.000'), findsOneWidget);
 
       await tester.tap(find.text('Bayar QRIS'));
       await tester.pumpAndSettle();
@@ -552,7 +552,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('3'), findsOneWidget);
-      expect(find.text('2 Customer • 1 Admin'), findsOneWidget);
+      expect(find.text('2 Customer â€¢ 1 Admin'), findsOneWidget);
 
       await tester.tap(find.text('Riwayat Aktivitas'));
       await tester.pumpAndSettle();
